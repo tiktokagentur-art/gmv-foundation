@@ -11,7 +11,16 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
-from tests.test_migration import _COLUMNS as _CREDENTIAL_COLUMNS
+_CREDENTIAL_COLUMNS = (
+    "created_at",
+    "expires_at",
+    "id",
+    "identity_id",
+    "key_hash",
+    "kind",
+    "prefix",
+    "revoked_at",
+)
 
 PORTAL_TABLES = (
     "portal_creators",
