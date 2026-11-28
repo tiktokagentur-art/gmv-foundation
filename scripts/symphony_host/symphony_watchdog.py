@@ -151,9 +151,20 @@ class LogUnreadable(Exception):
 
 
 def _log_files(path: Path) -> list[Path]:
-    if path.is_dir():  # disk_log wrap: symphony.log.1, .2, ...
-        return sorted(p for p in path.glob("symphony.log.*") if p.suffix[1:].isdigit())
-    return [path]
+    try:
+        if path.is_dir():  # disk_log wrap: symphony.log.1, .2, ...
+            # Path.glob swallows PermissionError and yields nothing; iterdir does not.
+            return sorted(
+                p for p in path.iterdir()
+                if p.name.startswith("symphony.log.") and p.suffix[1:].isdigit()
+            )
+        return [path]
+    except FileNotFoundError:
+        # Fehlender Pfad bleibt eine Race: tail() überspringt ihn.
+        return [path]
+    except OSError as exc:
+        # PermissionError/OSError an is_dir()/iterdir/stat (Samira, Folge zu PR #171).
+        raise LogUnreadable(str(path)) from exc
 
 
 def tail(path: Path, start_at_end: bool):
