@@ -1,0 +1,306 @@
+"""Portal T2: upgrade/downgrade of the fictional catalog and workflow tables."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
+
+from tests.test_migration import _COLUMNS as _CREDENTIAL_COLUMNS
+
+PORTAL_TABLES = (
+    "portal_creators",
+    "portal_sellers",
+    "portal_products",
+    "portal_campaigns",
+    "portal_interests",
+    "portal_sample_requests",
+    "portal_decisions",
+    "portal_video_links",
+    "portal_feedback_items",
+)
+FORBIDDEN_COLUMNS = {
+    "name",
+    "personenname",
+    "email",
+    "telefon",
+    "preis",
+    "firmenliste",
+    "phone",
+    "price",
+    "password",
+    "secret",
+    "token",
+    "plaintext",
+}
+DIRECTORY_COLUMNS = (
+    "data_source",
+    "id",
+    "label",
+    "legal_basis",
+    "region",
+    "role",
+    "status",
+)
+FIKTIV_LEGAL = "platzhalter-bis-datenschutzpruefung"
+
+
+def _engine(database_url: str) -> Engine:
+    return create_engine(database_url, connect_args={"connect_timeout": 5})
+
+
+def _public_tables(connection) -> list[str]:
+    rows = connection.execute(
+        text(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_type = 'BASE TABLE' "
+            "ORDER BY table_name"
+        )
+    )
+    return [row.table_name for row in rows]
+
+
+def _columns(connection, table: str) -> list[str]:
+    rows = connection.execute(
+        text(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = 'public' AND table_name = :table "
+            "ORDER BY column_name"
+        ),
+        {"table": table},
+    )
+    return [row.column_name for row in rows]
+
+
+def _counts(connection, table: str) -> int:
+    return connection.execute(text(f"SELECT count(*) FROM {table}")).scalar()  # noqa: S608
+
+
+def test_portal_upgrade_is_additive_and_reversible(database_url: str) -> None:
+    config = Config("alembic.ini")
+    try:
+        command.upgrade(config, "head")
+        command.upgrade(config, "head")
+        _assert_portal_schema(database_url)
+        command.downgrade(config, "0002")
+        _assert_portal_absent(database_url)
+        command.upgrade(config, "head")
+        _assert_portal_schema(database_url)
+        command.downgrade(config, "0002")
+        _assert_portal_absent(database_url)
+    finally:
+        command.upgrade(config, "head")
+
+
+def test_portal_accepts_fictional_flow_and_rejects_real_data_shapes(database_url: str) -> None:
+    config = Config("alembic.ini")
+    try:
+        command.upgrade(config, "head")
+        engine = _engine(database_url)
+        try:
+            _insert_fictional_flow(engine)
+            _reject_invalid_entries(engine)
+        finally:
+            engine.dispose()
+    finally:
+        command.upgrade(config, "head")
+
+
+def _assert_portal_schema(database_url: str) -> None:
+    engine = _engine(database_url)
+    try:
+        with engine.connect() as connection:
+            tables = _public_tables(connection)
+            for name in PORTAL_TABLES:
+                assert name in tables
+            assert "schema_meta" in tables
+            assert "credentials" in tables
+            creds = _columns(connection, "credentials")
+            assert creds == list(_CREDENTIAL_COLUMNS)
+            assert _columns(connection, "schema_meta") == ["applied_at", "version"]
+            assert _columns(connection, "portal_creators") == list(DIRECTORY_COLUMNS)
+            assert _columns(connection, "portal_sellers") == list(DIRECTORY_COLUMNS)
+            assert _columns(connection, "portal_products") == ["id", "label", "seller_id"]
+            all_cols = []
+            for name in PORTAL_TABLES:
+                cols = _columns(connection, name)
+                all_cols.extend(cols)
+                assert _counts(connection, name) == 0
+            assert FORBIDDEN_COLUMNS.isdisjoint(all_cols)
+            version = connection.execute(text("SELECT version FROM schema_meta")).one()
+            assert version.version == "1"
+    finally:
+        engine.dispose()
+
+
+def _assert_portal_absent(database_url: str) -> None:
+    engine = _engine(database_url)
+    try:
+        with engine.connect() as connection:
+            tables = _public_tables(connection)
+            for name in PORTAL_TABLES:
+                assert name not in tables
+            assert "credentials" in tables
+            assert "schema_meta" in tables
+            assert _columns(connection, "credentials") == list(_CREDENTIAL_COLUMNS)
+            version = connection.execute(text("SELECT version FROM schema_meta")).one()
+            assert version.version == "1"
+    finally:
+        engine.dispose()
+
+
+def _directory_insert(table: str, role: str) -> tuple[str, dict[str, object]]:
+    entry_id = uuid.uuid4()
+    return (
+        f"INSERT INTO {table} (id, role, label, region, data_source, legal_basis, status) "
+        "VALUES (:id, :role, :label, :region, :data_source, :legal_basis, :status)",
+        {
+            "id": entry_id,
+            "role": role,
+            "label": "Nordlicht Haushalt (fiktiv)" if role == "seller" else "Rolle Creator Elbe",
+            "region": "Fiktive Testregion Nord",
+            "data_source": "Fiktives Pilotbeispiel",
+            "legal_basis": FIKTIV_LEGAL,
+            "status": "fiktiv",
+        },
+    )
+
+
+def _insert_fictional_flow(engine: Engine) -> None:
+    seller_sql, seller = _directory_insert("portal_sellers", "seller")
+    creator_sql, creator = _directory_insert("portal_creators", "creator")
+    product_id = uuid.uuid4()
+    campaign_id = uuid.uuid4()
+    interest_id = uuid.uuid4()
+    request_id = uuid.uuid4()
+    decision_id = uuid.uuid4()
+    video_id = uuid.uuid4()
+    with engine.begin() as connection:
+        connection.execute(text(seller_sql), seller)
+        connection.execute(text(creator_sql), creator)
+        connection.execute(
+            text(
+                "INSERT INTO portal_products (id, seller_id, label) "
+                "VALUES (:id, :seller_id, :label)"
+            ),
+            {
+                "id": product_id,
+                "seller_id": seller["id"],
+                "label": "Fiktiver Faltkorb",
+            },
+        )
+        connection.execute(
+            text(
+                "INSERT INTO portal_campaigns (id, product_id, video_format, sample_available) "
+                "VALUES (:id, :product_id, :video_format, :sample_available)"
+            ),
+            {
+                "id": campaign_id,
+                "product_id": product_id,
+                "video_format": "portrait",
+                "sample_available": True,
+            },
+        )
+        connection.execute(
+            text(
+                "INSERT INTO portal_interests (id, campaign_id, creator_id) "
+                "VALUES (:id, :campaign_id, :creator_id)"
+            ),
+            {
+                "id": interest_id,
+                "campaign_id": campaign_id,
+                "creator_id": creator["id"],
+            },
+        )
+        connection.execute(
+            text(
+                "INSERT INTO portal_sample_requests (id, interest_id, quantity) "
+                "VALUES (:id, :interest_id, :quantity)"
+            ),
+            {"id": request_id, "interest_id": interest_id, "quantity": 1},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO portal_decisions (id, sample_request_id, outcome, reason) "
+                "VALUES (:id, :sample_request_id, :outcome, :reason)"
+            ),
+            {
+                "id": decision_id,
+                "sample_request_id": request_id,
+                "outcome": "approved",
+                "reason": "Fiktives Muster ist verfuegbar.",
+            },
+        )
+        connection.execute(
+            text(
+                "INSERT INTO portal_video_links (id, decision_id, decision_outcome, video_url) "
+                "VALUES (:id, :decision_id, :decision_outcome, :video_url)"
+            ),
+            {
+                "id": video_id,
+                "decision_id": decision_id,
+                "decision_outcome": "approved",
+                "video_url": "https://example.invalid/videos/faltkorb",
+            },
+        )
+        connection.execute(
+            text(
+                "INSERT INTO portal_feedback_items (id, video_link_id, note) "
+                "VALUES (:id, :video_link_id, :note)"
+            ),
+            {
+                "id": uuid.uuid4(),
+                "video_link_id": video_id,
+                "note": "Fiktives Feedback zur Darstellung im Hochformat.",
+            },
+        )
+        counts = {
+            name: connection.execute(text(f"SELECT count(*) FROM {name}")).scalar()  # noqa: S608
+            for name in PORTAL_TABLES
+        }
+    assert all(count == 1 for count in counts.values())
+
+
+def _reject_invalid_entries(engine: Engine) -> None:
+    _seller_sql, seller = _directory_insert("portal_sellers", "seller")
+    seller["id"] = uuid.uuid4()
+    insert_seller = (
+        "INSERT INTO portal_sellers "
+        "(id, role, label, region, data_source, legal_basis, status) "
+    )
+    cases = [
+        (
+            insert_seller
+            + "VALUES (:id, 'creator', :label, :region, :data_source, :legal_basis, :status)",
+            {**seller, "id": uuid.uuid4()},
+        ),
+        (
+            insert_seller
+            + "VALUES (:id, :role, :label, :region, :data_source, 'andere-grundlage', :status)",
+            {**seller, "id": uuid.uuid4()},
+        ),
+        (
+            insert_seller
+            + "VALUES (:id, :role, :label, :region, :data_source, :legal_basis, 'produktiv')",
+            {**seller, "id": uuid.uuid4()},
+        ),
+        (
+            "INSERT INTO portal_products (id, seller_id, label) "
+            "VALUES (:id, :seller_id, '')",
+            {"id": uuid.uuid4(), "seller_id": uuid.uuid4()},
+        ),
+        (
+            "INSERT INTO portal_video_links (id, decision_id, decision_outcome, video_url) "
+            "VALUES (:id, :decision_id, 'approved', 'https://example.com/not-fiktiv')",
+            {"id": uuid.uuid4(), "decision_id": uuid.uuid4()},
+        ),
+    ]
+    for statement, params in cases:
+        with pytest.raises(IntegrityError):
+            with engine.begin() as connection:
+                connection.execute(text(statement), params)
