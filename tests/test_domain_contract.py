@@ -128,6 +128,51 @@ def test_openapi_v1_errors_statuses_and_paths_match() -> None:
                 assert operation["responses"]
 
 
+def test_portal_catalog_lists_use_cursor_limit_and_page_envelope() -> None:
+    spec = yaml.safe_load((ROOT / "api/openapi.yaml").read_text(encoding="utf-8"))
+    schemas = spec["components"]["schemas"]
+    cursor = {"$ref": "#/components/parameters/Cursor"}
+    limit = {"$ref": "#/components/parameters/Limit"}
+    for path, schema_name, item_schema in (
+        ("/v1/portal/creators", "PortalCreatorPage", "PortalCreator"),
+        ("/v1/portal/sellers", "PortalSellerPage", "PortalSeller"),
+        ("/v1/portal/products", "PortalProductPage", "PortalProduct"),
+    ):
+        parameters = spec["paths"][path]["get"].get("parameters", [])
+        assert parameters == [cursor, limit], path
+        page_ref = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"][
+            "schema"
+        ]
+        assert page_ref == {"$ref": f"#/components/schemas/{schema_name}"}, path
+        page = schemas[schema_name]
+        expected_page = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["items", "next_cursor"],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {"$ref": f"#/components/schemas/{item_schema}"},
+                },
+                "next_cursor": {
+                    "anyOf": [
+                        {"type": "string", "minLength": 1},
+                        {"type": "null"},
+                    ]
+                },
+            },
+        }
+        assert page == expected_page, path
+        assert (
+            schemas["WorkItemPage"]["properties"]["next_cursor"]
+            == page["properties"]["next_cursor"]
+        )
+        assert (
+            schemas["AuditEventPage"]["properties"]["next_cursor"]
+            == page["properties"]["next_cursor"]
+        )
+
+
 def _markdown_rows(document: str, heading: str, width: int) -> set[tuple[str, ...]]:
     lines = document.splitlines()
     start = lines.index(heading)

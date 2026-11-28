@@ -430,15 +430,16 @@ paths:
       operationId: listPortalCreators
       summary: Fiktive Creator lesen
       x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Fiktive Einträge, bei leerem Bestand eine leere Liste
+          description: Eine Seite fiktiver Einträge
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/PortalCreator"
+                $ref: "#/components/schemas/PortalCreatorPage"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -448,15 +449,16 @@ paths:
       operationId: listPortalSellers
       summary: Fiktive Händler lesen
       x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Fiktive Einträge, bei leerem Bestand eine leere Liste
+          description: Eine Seite fiktiver Einträge
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/PortalSeller"
+                $ref: "#/components/schemas/PortalSellerPage"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -466,15 +468,16 @@ paths:
       operationId: listPortalProducts
       summary: Fiktive Produkte lesen
       x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Fiktive Einträge, bei leerem Bestand eine leere Liste
+          description: Eine Seite fiktiver Einträge
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/PortalProduct"
+                $ref: "#/components/schemas/PortalProductPage"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1115,6 +1118,48 @@ components:
           type: string
           minLength: 1
           description: Fiktive Produktbezeichnung.
+    PortalCreatorPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalCreator"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalSellerPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalSeller"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalProductPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalProduct"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
     PortalCampaignCreate:
       type: object
       additionalProperties: false

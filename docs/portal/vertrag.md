@@ -4,7 +4,7 @@ Der [OpenAPI-Vertrag](../../api/openapi.yaml) beschreibt die Portal-Schnittstell
 
 ## Ressourcen und Kernablauf
 
-Alle Portal-Pfade beginnen mit `/v1/portal/`. `GET /creators`, `GET /sellers` und `GET /products` unter diesem Präfix liefern fiktive Katalogeinträge oder eine leere Liste. Produkte sind einem Händler zugeordnet.
+Alle Portal-Pfade beginnen mit `/v1/portal/`. `GET /creators`, `GET /sellers` und `GET /products` unter diesem Präfix liefern eine Seite fiktiver Katalogeinträge mit `items` und `next_cursor`. Sie verwenden dieselben Parameter Cursor und Limit wie `/v1/work-items` und `/v1/audit-events`. Ein leerer Bestand ergibt `items: []` und `next_cursor: null`. Produkte sind einem Händler zugeordnet.
 
 | Schritt | Operation unter `/v1/portal` | Eingabe und Bezug |
 | --- | --- | --- |
