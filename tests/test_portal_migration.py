@@ -273,6 +273,21 @@ def _insert_fictional_flow(engine: Engine) -> None:
             for name in PORTAL_TABLES
         }
     assert all(count == 1 for count in counts.values())
+    with pytest.raises(IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO portal_decisions "
+                    "(id, sample_request_id, outcome, reason) "
+                    "VALUES (:id, :sample_request_id, :outcome, :reason)"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "sample_request_id": request_id,
+                    "outcome": "rejected",
+                    "reason": "Zweite fiktive Entscheidung zur selben Anfrage.",
+                },
+            )
 
 
 def _reject_invalid_entries(engine: Engine) -> None:

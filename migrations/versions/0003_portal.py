@@ -83,7 +83,10 @@ def upgrade() -> None:
         ),
         sa.Column("outcome", sa.String, nullable=False),
         sa.Column("reason", sa.Text, nullable=False),
-        sa.UniqueConstraint("id", "outcome", name="portal_decisions_id_outcome_key"),
+        sa.UniqueConstraint(
+            "sample_request_id",
+            name="portal_decisions_sample_request_id_key",
+        ),
         sa.CheckConstraint(
             "outcome IN ('approved', 'rejected')",
             name="portal_decisions_outcome_check",
@@ -92,12 +95,14 @@ def upgrade() -> None:
     )
     _create_portal_table(
         "video_links",
-        sa.Column("decision_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "decision_id",
+            sa.Uuid(),
+            sa.ForeignKey("portal_decisions.id"),
+            nullable=False,
+        ),
         sa.Column("decision_outcome", sa.String, nullable=False, server_default="approved"),
         sa.Column("video_url", sa.Text, nullable=False),
-        sa.ForeignKeyConstraint(
-            ["decision_id", "decision_outcome"], ["portal_decisions.id", "portal_decisions.outcome"]
-        ),
         sa.CheckConstraint(
             "decision_outcome = 'approved'",
             name="portal_video_links_outcome_check",
