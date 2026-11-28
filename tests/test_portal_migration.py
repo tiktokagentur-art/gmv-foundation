@@ -108,15 +108,14 @@ def test_portal_upgrade_is_additive_and_reversible(database_url: str) -> None:
 
 def test_portal_accepts_fictional_flow_and_rejects_real_data_shapes(database_url: str) -> None:
     config = Config("alembic.ini")
+    engine = _engine(database_url)
     try:
         command.upgrade(config, "head")
-        engine = _engine(database_url)
-        try:
-            _insert_fictional_flow(engine)
-            _reject_invalid_entries(engine)
-        finally:
-            engine.dispose()
+        _insert_fictional_flow(engine)
+        _reject_invalid_entries(engine)
     finally:
+        _cleanup_portal_rows(engine)
+        engine.dispose()
         command.upgrade(config, "head")
 
 
@@ -288,6 +287,48 @@ def _insert_fictional_flow(engine: Engine) -> None:
                     "reason": "Zweite fiktive Entscheidung zur selben Anfrage.",
                 },
             )
+    rejected_request_id = uuid.uuid4()
+    rejected_decision_id = uuid.uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO portal_sample_requests (id, interest_id, quantity) "
+                "VALUES (:id, :interest_id, :quantity)"
+            ),
+            {"id": rejected_request_id, "interest_id": interest_id, "quantity": 1},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO portal_decisions (id, sample_request_id, outcome, reason) "
+                "VALUES (:id, :sample_request_id, :outcome, :reason)"
+            ),
+            {
+                "id": rejected_decision_id,
+                "sample_request_id": rejected_request_id,
+                "outcome": "rejected",
+                "reason": "Fiktives Muster ist nicht verfuegbar.",
+            },
+        )
+    with pytest.raises(IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO portal_video_links "
+                    "(id, decision_id, decision_outcome, video_url) "
+                    "VALUES (:id, :decision_id, :decision_outcome, :video_url)"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "decision_id": rejected_decision_id,
+                    "decision_outcome": "approved",
+                    "video_url": "https://example.invalid/videos/abgelehnt",
+                },
+            )
+
+
+def _cleanup_portal_rows(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE " + ", ".join(PORTAL_TABLES) + " CASCADE"))
 
 
 def _reject_invalid_entries(engine: Engine) -> None:

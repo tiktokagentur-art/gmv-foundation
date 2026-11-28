@@ -14,6 +14,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     String,
     Table,
@@ -111,14 +112,20 @@ portal_decisions = _portal_table(
         "sample_request_id",
         name="portal_decisions_sample_request_id_key",
     ),
+    UniqueConstraint("id", "outcome", name="portal_decisions_id_outcome_key"),
     CheckConstraint("outcome IN ('approved', 'rejected')", name="portal_decisions_outcome_check"),
     CheckConstraint("reason <> ''", name="portal_decisions_reason_check"),
 )
 portal_video_links = _portal_table(
     "video_links",
-    Column("decision_id", Uuid, ForeignKey("portal_decisions.id"), nullable=False),
+    Column("decision_id", Uuid, nullable=False),
     Column("decision_outcome", String, nullable=False, server_default="approved"),
     Column("video_url", Text, nullable=False),
+    ForeignKeyConstraint(
+        ["decision_id", "decision_outcome"],
+        ["portal_decisions.id", "portal_decisions.outcome"],
+        name="portal_video_links_decision_fk",
+    ),
     CheckConstraint("decision_outcome = 'approved'", name="portal_video_links_outcome_check"),
     CheckConstraint(
         "video_url LIKE 'https://example.invalid/%'",
