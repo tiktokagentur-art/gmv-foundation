@@ -156,7 +156,12 @@ def tail(path: Path, start_at_end: bool):
     pos: dict[Path, int] = {}
     if start_at_end:
         for f in _log_files(path):
-            pos[f] = f.stat().st_size
+            # Pfad darf beim Start fehlen: Symphony legt disk_log erst nach Prozessstart
+            # an. Ohne diese Prüfung bricht start_at_end mit FileNotFoundError ab
+            # (Host-Lauf #145, 28.11.2026). Fail-closed bleibt über token_readout_missing
+            # bzw. max_runtime, nicht über einen Absturz ohne Verdict.
+            if f.exists():
+                pos[f] = f.stat().st_size
     bufs: dict[Path, str] = {}
     while True:
         got = False

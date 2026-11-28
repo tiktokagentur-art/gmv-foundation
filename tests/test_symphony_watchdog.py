@@ -133,6 +133,38 @@ def test_max_runtime(tmp_path: Path) -> None:
     assert (rc, term["clean"], gc_alive) == (1, True, False)
 
 
+def test_tail_start_at_end_tolerates_missing_log_path(tmp_path: Path) -> None:
+    """Produktionsstart (start_at_end): fehlender --log-Pfad darf nicht crashen."""
+    missing = tmp_path / "runs" / "issue-145" / "log" / "log"
+    gen = wd.tail(missing, start_at_end=True)
+    assert next(gen) is None
+    missing.parent.mkdir(parents=True)
+    missing.write_text("hello\n", encoding="utf-8")
+    assert next(gen) == "hello"
+    assert next(gen) is None
+
+
+def test_missing_log_path_stays_fail_closed(tmp_path: Path) -> None:
+    """Ohne --log-from-start und ohne Logdatei: fail-closed, kein FileNotFoundError."""
+    missing = tmp_path / "runs" / "issue-145" / "log" / "log"
+    cmd = [sys.executable, "-c",
+           "import subprocess,sys,time; p=subprocess.Popen(['sleep','600']);"
+           "print('GRANDCHILD',p.pid,file=sys.stderr,flush=True); time.sleep(600)"]
+    proc = subprocess.run(
+        [sys.executable, str(WATCHDOG), "--log", str(missing), "--stdout-file",
+         str(tmp_path / "run.out"), "--grace", "2", "--poll", "0.05",
+         "--no-token-readout", "1", "--", *cmd],
+        capture_output=True, text=True, timeout=30, check=False)
+    assert "FileNotFoundError" not in proc.stderr
+    events = [json.loads(ln) for ln in proc.stderr.splitlines() if ln.startswith("{")]
+    stop = next(e for e in events if e["watchdog"] == "stop")
+    term = next(e for e in events if e["watchdog"] == "terminated")
+    assert stop["reason"] == "token_readout_missing"
+    # Fail-closed: rc=1, Prozessbaum beendet. (GRANDCHILD steht auf dem
+    # umgeleiteten Kind-stdout, nicht auf dem Wächter-stderr.)
+    assert (proc.returncode, term["clean"]) == (1, True)
+
+
 def test_directory_mode_ignores_old_rotated_content(tmp_path: Path) -> None:
     logdir = tmp_path / "logdir"
     logdir.mkdir()

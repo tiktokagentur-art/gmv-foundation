@@ -157,6 +157,12 @@ class WrapperTests(unittest.TestCase):
         self.assertLess(wd, bw)
         self.assertIn("--budget 5000000 --reserve 300000", joined)
 
+    def test_disk_log_dir_created_before_watchdog(self) -> None:
+        joined = "\n".join(self._code())
+        mkdir = joined.index('mkdir -p "$LOGROOT/log"')
+        self.assertLess(joined.index('LOGROOT="$RUN_DIR/log"'), mkdir)
+        self.assertLess(mkdir, joined.index('python3 "$WATCHDOG"'))
+
     def test_budget_matches_gate_ceiling_and_watchdog_default(self) -> None:
         joined = "\n".join(self._code())
         m = re.search(r"--budget (\d+) --reserve (\d+)", joined)
