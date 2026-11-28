@@ -146,6 +146,10 @@ def stop_tree(proc: subprocess.Popen, grace: float) -> bool:
     return not left
 
 
+class LogUnreadable(Exception):
+    """Log path exists but cannot be read; the watchdog must stop fail-closed."""
+
+
 def _log_files(path: Path) -> list[Path]:
     if path.is_dir():  # disk_log wrap: symphony.log.1, .2, ...
         return sorted(p for p in path.glob("symphony.log.*") if p.suffix[1:].isdigit())
@@ -160,28 +164,40 @@ def tail(path: Path, start_at_end: bool):
             # an. Ohne diese Prüfung bricht start_at_end mit FileNotFoundError ab
             # (Host-Lauf #145, 28.11.2026). Fail-closed bleibt über token_readout_missing
             # bzw. max_runtime, nicht über einen Absturz ohne Verdict.
-            if f.exists():
-                pos[f] = f.stat().st_size
+            try:
+                if f.exists():
+                    pos[f] = f.stat().st_size
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise LogUnreadable(str(f)) from exc
     bufs: dict[Path, str] = {}
     while True:
         got = False
         for f in _log_files(path):
-            if not f.exists():
+            try:
+                if not f.exists():
+                    continue
+                size = f.stat().st_size
+                p = pos.get(f, 0)
+                if size < p:
+                    p = 0  # rotiert/abgeschnitten
+                if size > p:
+                    with f.open("r", encoding="utf-8", errors="replace") as fh:
+                        fh.seek(p)
+                        bufs[f] = bufs.get(f, "") + fh.read()
+                        pos[f] = fh.tell()
+                    *lines, bufs[f] = bufs[f].split("\n")
+                    got = True
+                    yield from lines
+                else:
+                    pos[f] = p
+            except FileNotFoundError:
                 continue
-            size = f.stat().st_size
-            p = pos.get(f, 0)
-            if size < p:
-                p = 0  # rotiert/abgeschnitten
-            if size > p:
-                with f.open("r", encoding="utf-8", errors="replace") as fh:
-                    fh.seek(p)
-                    bufs[f] = bufs.get(f, "") + fh.read()
-                    pos[f] = fh.tell()
-                *lines, bufs[f] = bufs[f].split("\n")
-                got = True
-                yield from lines
-            else:
-                pos[f] = p
+            except OSError as exc:
+                # PermissionError and other read failures must become a verdict
+                # (Samira, Hinweis zu PR #169, Zeile der Leseschleife).
+                raise LogUnreadable(str(f)) from exc
         if not got:
             yield None
 
@@ -231,7 +247,11 @@ def main(argv: list[str] | None = None) -> int:
         if proc.poll() is not None:
             reason.append(f"child_exited code={proc.returncode}")
             break
-        line = next(log_lines)
+        try:
+            line = next(log_lines)
+        except LogUnreadable:
+            reason.append("log_unreadable")
+            break
         if line is not None:
             r = rules.on_log(line)
             if r:
