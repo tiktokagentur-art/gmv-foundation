@@ -111,6 +111,12 @@ unset GMV_SYMPHONY_GUARDRAIL_FLAG_APPROVED GMV_SYMPHONY_START_APPROVED
 LOGROOT="$RUN_DIR/log"
 RUN_OUT="$RUN_DIR/run.out"
 WD_LOG="$RUN_DIR/watchdog.log"
+# prepare-run legt $RUN_DIR/log an (logs-root), nicht $LOGROOT/log. Symphony schreibt
+# disk_log nach $LOGROOT/log/symphony.log.N; der Wächter bekommt genau dieses
+# Verzeichnis als --log. Vor #149/#154: mkdir -p "$LOGROOT/log". Ohne das Verzeichnis
+# behandelt der Wächter den Pfad als Datei und bricht bei start_at_end ab (#145).
+mkdir -p "$LOGROOT/log"
+chmod 700 "$LOGROOT/log"
 # Gemeinsamer Egress-Proxy: Start nur unter dem Slot-Lock (kein Start-/Stop-Race).
 python3 "$GATE_PY" proxy-start --proxy-script "$HERE/egress-proxy.sh"
 mapfile -d '' BW < <(gmv_bwrap_args)
