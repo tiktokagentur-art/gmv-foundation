@@ -9,6 +9,7 @@ Sie legen keine Infrastruktur an und enthalten keinen Anwendungscode.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Schichten, Zustandsregel, Begriffe |
 | [DATA_MODEL.md](DATA_MODEL.md) | Kernentitäten der V1 |
 | [WORKITEM_LIFECYCLE.md](WORKITEM_LIFECYCLE.md) | Zustände, Übergänge, Lease, Fencing |
+| [control-plane/operating-mode-v1.md](control-plane/operating-mode-v1.md) | Offline-Vertrag für Betriebsmodi, Epoch und Übergänge |
 | [IDENTITY_MODEL.md](IDENTITY_MODEL.md) | Identitäten, Rollen, Autorisierung |
 | [API_SPECIFICATION.md](API_SPECIFICATION.md) | HTTP-Vertrag, Verweis auf OpenAPI |
 | [GOVERNANCE.md](GOVERNANCE.md) | Entscheidungen, Review, Änderung |
