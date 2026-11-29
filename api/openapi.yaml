@@ -531,6 +531,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/interests:
+    get:
+      operationId: listPortalInterests
+      summary: Fiktive Interessen an Kampagnen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalInterestPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalInterest
       summary: Interesse an einer Kampagne melden
@@ -657,6 +675,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/video-links:
+    get:
+      operationId: listPortalVideoLinks
+      summary: Fiktive Videolinks zu Zusagen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalVideoLinkPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalVideoLink
       summary: Videolink nach Zusage einreichen
@@ -687,6 +723,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/feedback-items:
+    get:
+      operationId: listPortalFeedbackItems
+      summary: Fiktives Feedback zu Videolinks lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalFeedbackItemPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalFeedback
       summary: Feedback zum eingereichten Videolink hinterlegen
@@ -1256,6 +1310,48 @@ components:
             - type: string
               minLength: 1
             - type: "null"
+    PortalInterestPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalInterest"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalVideoLinkPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalVideoLink"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalFeedbackItemPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalFeedbackItem"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
     PortalCampaign:
       type: object
       additionalProperties: false
@@ -1331,6 +1427,72 @@ components:
           type: string
           format: uuid
           description: Produkt der zugehörigen Kampagne.
+    PortalInterest:
+      type: object
+      additionalProperties: false
+      required: [id, campaign_id, creator_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaign_id:
+          type: string
+          format: uuid
+        creator_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+    PortalVideoLink:
+      type: object
+      additionalProperties: false
+      required: [id, decision_id, video_url, sample_request_id, campaign_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        decision_id:
+          type: string
+          format: uuid
+        video_url:
+          type: string
+          format: uri
+          pattern: '^https://example[.]invalid/'
+          description: Fiktiver Platzhalterlink.
+        sample_request_id:
+          type: string
+          format: uuid
+        campaign_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+    PortalFeedbackItem:
+      type: object
+      additionalProperties: false
+      required: [id, video_link_id, note, decision_id, campaign_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        video_link_id:
+          type: string
+          format: uuid
+        note:
+          type: string
+          minLength: 1
+          description: Fiktives Feedback zum Video ohne personenbezogene Angaben.
+        decision_id:
+          type: string
+          format: uuid
+        campaign_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
     PortalCampaignCreate:
       type: object
       additionalProperties: false

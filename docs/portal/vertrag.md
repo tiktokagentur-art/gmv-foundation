@@ -10,6 +10,12 @@ Für `GET /campaigns` und `GET /sample-requests` gelten dieselben Regeln für Cu
 
 `GET /decisions` erfordert `portal.read` und verwendet dieselben Regeln für Cursor, Limit und leere Seiten. Jeder Eintrag enthält die Kennungen der Entscheidung, der Musteranfrage, des zugehörigen Interesses, der Kampagne und ihres Produkts sowie das Ergebnis (Zusage oder Absage) und die fiktive Begründung.
 
+Für `GET /interests`, `GET /video-links` und `GET /feedback-items` gelten ebenfalls `portal.read` und dieselben Seitenregeln.
+
+- Interessen enthalten ihre Kennung, die Kennungen der Kampagne und des Creators sowie das Produkt der Kampagne.
+- Videolinks enthalten ihre Kennung, die Platzhalter-URL unter `https://example.invalid/` sowie die Kennungen der zusagenden Entscheidung, der Musteranfrage, der Kampagne und ihres Produkts.
+- Feedback enthält seine Kennung, den fiktiven Rückmeldungstext und die Kennungen des Videolinks, seiner Entscheidung, der Kampagne und ihres Produkts.
+
 | Schritt | Operation unter `/v1/portal` | Eingabe und Bezug |
 | --- | --- | --- |
 | Kampagne | `POST /campaigns` | Produkt-ID, gewünschtes Videoformat und Musterverfügbarkeit |

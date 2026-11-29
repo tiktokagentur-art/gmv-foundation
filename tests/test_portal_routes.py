@@ -30,9 +30,19 @@ PORTAL_TABLES = (
     "portal_creators",
 )
 CAMPAIGN_LIST = "/v1/portal/campaigns"
+INTEREST_LIST = "/v1/portal/interests"
 SAMPLE_REQUEST_LIST = "/v1/portal/sample-requests"
 DECISION_LIST = "/v1/portal/decisions"
-FLOW_READ_ROUTES = (CAMPAIGN_LIST, SAMPLE_REQUEST_LIST, DECISION_LIST)
+VIDEO_LINK_LIST = "/v1/portal/video-links"
+FEEDBACK_ITEM_LIST = "/v1/portal/feedback-items"
+FLOW_READ_ROUTES = (
+    CAMPAIGN_LIST,
+    INTEREST_LIST,
+    SAMPLE_REQUEST_LIST,
+    DECISION_LIST,
+    VIDEO_LINK_LIST,
+    FEEDBACK_ITEM_LIST,
+)
 READ_ROUTES = (
     "/v1/portal/creators",
     "/v1/portal/sellers",
@@ -401,21 +411,50 @@ def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -
         expect=None,
     )
     _assert_error(again, 409, "invalid_state")
+    video_url = "https://example.invalid/videos/faltkorb"
     link = _post(
         client,
         creator.key,
         "/v1/portal/video-links",
-        {
-            "decision_id": decision,
-            "video_url": "https://example.invalid/videos/faltkorb",
-        },
+        {"decision_id": decision, "video_url": video_url},
     )
-    _post(
+    note = "Fiktives Feedback zur Darstellung im Hochformat."
+    feedback = _post(
         client,
         seller.key,
         "/v1/portal/feedback-items",
-        {"video_link_id": link, "note": "Fiktives Feedback zur Darstellung im Hochformat."},
+        {"video_link_id": link, "note": note},
     )
+    campaign_fields = {"campaign_id": campaign, "product_id": str(ids["product"])}
+    for path, item in (
+        (INTEREST_LIST, {"id": interest, "creator_id": str(ids["creator"]), **campaign_fields}),
+        (
+            VIDEO_LINK_LIST,
+            {
+                "id": link,
+                "decision_id": decision,
+                "video_url": video_url,
+                "sample_request_id": request,
+                **campaign_fields,
+            },
+        ),
+        (
+            FEEDBACK_ITEM_LIST,
+            {
+                "id": feedback,
+                "video_link_id": link,
+                "note": note,
+                "decision_id": decision,
+                **campaign_fields,
+            },
+        ),
+    ):
+        page = client.get(path, params={"limit": 1}, headers=headers)
+        assert page.status_code == 200
+        assert page.json() == {"items": [item], "next_cursor": None}
+        after = client.get(path, params={"cursor": item["id"], "limit": 1}, headers=headers)
+        assert after.status_code == 200
+        assert after.json() == {"items": [], "next_cursor": None}
 
 
 def test_video_link_on_rejected_decision_is_conflict(portal_client) -> None:
