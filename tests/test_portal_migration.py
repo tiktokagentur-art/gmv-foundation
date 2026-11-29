@@ -111,8 +111,8 @@ def test_portal_accepts_fictional_flow_and_rejects_real_data_shapes(database_url
     engine = _engine(database_url)
     try:
         command.upgrade(config, "head")
-        _insert_fictional_flow(engine)
-        _reject_invalid_entries(engine)
+        seller_id, decision_id = _insert_fictional_flow(engine)
+        _reject_invalid_entries(engine, seller_id, decision_id)
     finally:
         _cleanup_portal_rows(engine)
         engine.dispose()
@@ -179,7 +179,7 @@ def _directory_insert(table: str, role: str) -> tuple[str, dict[str, object]]:
     )
 
 
-def _insert_fictional_flow(engine: Engine) -> None:
+def _insert_fictional_flow(engine: Engine) -> tuple[uuid.UUID, uuid.UUID]:
     seller_sql, seller = _directory_insert("portal_sellers", "seller")
     creator_sql, creator = _directory_insert("portal_creators", "creator")
     product_id = uuid.uuid4()
@@ -324,6 +324,15 @@ def _insert_fictional_flow(engine: Engine) -> None:
                     "video_url": "https://example.invalid/videos/abgelehnt",
                 },
             )
+    return seller["id"], decision_id
+
+
+def _constraint_name(exc: IntegrityError) -> str:
+    diag = getattr(exc.orig, "diag", None)
+    name = getattr(diag, "constraint_name", None) if diag is not None else None
+    if not name:
+        raise AssertionError(f"kein Constraint-Name in IntegrityError: {exc.orig!r}")
+    return name
 
 
 def _cleanup_portal_rows(engine: Engine) -> None:
@@ -331,9 +340,10 @@ def _cleanup_portal_rows(engine: Engine) -> None:
         connection.execute(text("TRUNCATE " + ", ".join(PORTAL_TABLES) + " CASCADE"))
 
 
-def _reject_invalid_entries(engine: Engine) -> None:
+def _reject_invalid_entries(
+    engine: Engine, seller_id: uuid.UUID, decision_id: uuid.UUID
+) -> None:
     _seller_sql, seller = _directory_insert("portal_sellers", "seller")
-    seller["id"] = uuid.uuid4()
     insert_seller = (
         "INSERT INTO portal_sellers "
         "(id, role, label, region, data_source, legal_basis, status) "
@@ -343,29 +353,35 @@ def _reject_invalid_entries(engine: Engine) -> None:
             insert_seller
             + "VALUES (:id, 'creator', :label, :region, :data_source, :legal_basis, :status)",
             {**seller, "id": uuid.uuid4()},
+            "portal_sellers_role_check",
         ),
         (
             insert_seller
             + "VALUES (:id, :role, :label, :region, :data_source, 'andere-grundlage', :status)",
             {**seller, "id": uuid.uuid4()},
+            "portal_sellers_pilot_check",
         ),
         (
             insert_seller
             + "VALUES (:id, :role, :label, :region, :data_source, :legal_basis, 'produktiv')",
             {**seller, "id": uuid.uuid4()},
+            "portal_sellers_pilot_check",
         ),
         (
             "INSERT INTO portal_products (id, seller_id, label) "
             "VALUES (:id, :seller_id, '')",
-            {"id": uuid.uuid4(), "seller_id": uuid.uuid4()},
+            {"id": uuid.uuid4(), "seller_id": seller_id},
+            "portal_products_label_check",
         ),
         (
             "INSERT INTO portal_video_links (id, decision_id, decision_outcome, video_url) "
             "VALUES (:id, :decision_id, 'approved', 'https://example.com/not-fiktiv')",
-            {"id": uuid.uuid4(), "decision_id": uuid.uuid4()},
+            {"id": uuid.uuid4(), "decision_id": decision_id},
+            "portal_video_links_url_check",
         ),
     ]
-    for statement, params in cases:
-        with pytest.raises(IntegrityError):
+    for statement, params, constraint in cases:
+        with pytest.raises(IntegrityError) as err:
             with engine.begin() as connection:
                 connection.execute(text(statement), params)
+        assert _constraint_name(err.value) == constraint
