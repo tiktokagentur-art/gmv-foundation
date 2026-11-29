@@ -8,11 +8,13 @@ and for an unhandled 500.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth import require_workload_credential
@@ -60,7 +62,19 @@ def create_app() -> FastAPI:
     ) -> dict[str, str]:
         return {"identity_id": str(subject.identity_id), "kind": subject.kind}
 
+    application.mount(
+        "/portal",
+        StaticFiles(directory=_portal_web_dir(), html=True),
+        name="portal-web",
+    )
     return application
+
+
+def _portal_web_dir() -> Path:
+    path = Path(__file__).resolve().parent.parent / "web"
+    if not path.is_dir():
+        raise RuntimeError(f"portal static files missing: {path}")
+    return path
 
 
 async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
