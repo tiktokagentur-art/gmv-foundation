@@ -129,4 +129,9 @@ jobs:
                   sys.exit(f"ready status {exc.code}: {raw}")
           else:
               sys.exit("ready succeeded without a database")
+          with urllib.request.urlopen("http://127.0.0.1:8000/portal/", timeout=2) as portal:
+              page = portal.read().decode()
+              ctype = portal.headers.get_content_type()
+          if portal.status != 200 or ctype != "text/html" or "Händler-Sicht" not in page:
+              sys.exit("portal skeleton missing")
           PY

@@ -15,6 +15,7 @@ COPY requirements.txt pyproject.toml ./
 COPY app ./app
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY web ./web
 
 # Hashes come from requirements.txt. The project itself is installed without
 # dependencies and without build isolation, so nothing is resolved from the index.
