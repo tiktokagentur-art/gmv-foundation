@@ -340,13 +340,10 @@ def _cleanup_portal_rows(engine: Engine) -> None:
         connection.execute(text("TRUNCATE " + ", ".join(PORTAL_TABLES) + " CASCADE"))
 
 
-def _reject_invalid_entries(
-    engine: Engine, seller_id: uuid.UUID, decision_id: uuid.UUID
-) -> None:
+def _reject_invalid_entries(engine: Engine, seller_id: uuid.UUID, decision_id: uuid.UUID) -> None:
     _seller_sql, seller = _directory_insert("portal_sellers", "seller")
     insert_seller = (
-        "INSERT INTO portal_sellers "
-        "(id, role, label, region, data_source, legal_basis, status) "
+        "INSERT INTO portal_sellers (id, role, label, region, data_source, legal_basis, status) "
     )
     cases = [
         (
@@ -368,8 +365,7 @@ def _reject_invalid_entries(
             "portal_sellers_pilot_check",
         ),
         (
-            "INSERT INTO portal_products (id, seller_id, label) "
-            "VALUES (:id, :seller_id, '')",
+            "INSERT INTO portal_products (id, seller_id, label) VALUES (:id, :seller_id, '')",
             {"id": uuid.uuid4(), "seller_id": seller_id},
             "portal_products_label_check",
         ),
@@ -385,3 +381,91 @@ def _reject_invalid_entries(
             with engine.begin() as connection:
                 connection.execute(text(statement), params)
         assert _constraint_name(err.value) == constraint
+
+
+ACCESS_TABLES = ("portal_idempotency_keys", "portal_workload_scopes")
+
+
+def test_access_migration_0004_upgrade_and_downgrade(database_url: str) -> None:
+    config = Config("alembic.ini")
+    engine = _engine(database_url)
+    try:
+        command.upgrade(config, "head")
+        with engine.connect() as connection:
+            tables = _public_tables(connection)
+            for name in ACCESS_TABLES:
+                assert name in tables
+                assert _counts(connection, name) == 0
+            assert _columns(connection, "portal_idempotency_keys") == [
+                "created_at",
+                "id",
+                "key",
+                "operation",
+                "request_hash",
+                "response_body",
+                "response_status",
+                "workload",
+            ]
+            assert _columns(connection, "portal_workload_scopes") == [
+                "granted_at",
+                "identity_id",
+                "scope",
+            ]
+        _reject_invalid_access_rows(engine)
+        command.downgrade(config, "0003")
+        with engine.connect() as connection:
+            tables = _public_tables(connection)
+            for name in ACCESS_TABLES:
+                assert name not in tables
+            for name in PORTAL_TABLES:
+                assert name in tables
+            assert "credentials" in tables
+        command.upgrade(config, "head")
+        with engine.connect() as connection:
+            for name in ACCESS_TABLES:
+                assert name in _public_tables(connection)
+    finally:
+        command.upgrade(config, "head")
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE portal_idempotency_keys, portal_workload_scopes"))
+        engine.dispose()
+
+
+def _reject_invalid_access_rows(engine: Engine) -> None:
+    identity = uuid.uuid4()
+    row = {
+        "id": uuid.uuid4(),
+        "w": identity,
+        "o": "POST /v1/portal/campaigns",
+        "k": "fiktiver-schluessel",
+        "h": "a" * 64,
+        "s": 201,
+        "b": '{"id": "fiktiv"}',
+    }
+    insert = text(
+        "INSERT INTO portal_idempotency_keys "
+        "(id, workload, operation, key, request_hash, response_status, response_body) "
+        "VALUES (:id, :w, :o, :k, :h, :s, CAST(:b AS jsonb))"
+    )
+    with engine.begin() as connection:
+        connection.execute(insert, row)
+    with pytest.raises(IntegrityError) as duplicate, engine.begin() as connection:
+        connection.execute(insert, {**row, "id": uuid.uuid4()})
+    assert "portal_idempotency_keys_workload_operation_key_key" in str(duplicate.value)
+    with pytest.raises(IntegrityError) as bad_hash, engine.begin() as connection:
+        connection.execute(insert, {**row, "id": uuid.uuid4(), "k": "anderer", "h": "xyz"})
+    assert "portal_idempotency_keys_hash_check" in str(bad_hash.value)
+    with pytest.raises(IntegrityError) as bad_status, engine.begin() as connection:
+        connection.execute(insert, {**row, "id": uuid.uuid4(), "k": "anderer", "s": 500})
+    assert "portal_idempotency_keys_status_check" in str(bad_status.value)
+    grant = text("INSERT INTO portal_workload_scopes (identity_id, scope) VALUES (:i, :s)")
+    with engine.begin() as connection:
+        connection.execute(grant, {"i": identity, "s": "portal.read"})
+    with pytest.raises(IntegrityError) as twice, engine.begin() as connection:
+        connection.execute(grant, {"i": identity, "s": "portal.read"})
+    assert "portal_workload_scopes_pkey" in str(twice.value)
+    with pytest.raises(IntegrityError) as unknown, engine.begin() as connection:
+        connection.execute(grant, {"i": identity, "s": "portal.root"})
+    assert "portal_workload_scopes_scope_check" in str(unknown.value)
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE portal_idempotency_keys, portal_workload_scopes"))
