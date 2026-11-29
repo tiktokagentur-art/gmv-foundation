@@ -17,7 +17,18 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import false, insert, select, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    MetaData,
+    String,
+    Table,
+    Uuid,
+    false,
+    insert,
+    select,
+    text,
+)
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.selectable import Join
@@ -45,6 +56,15 @@ router = APIRouter(prefix="/v1/portal")
 _IDEMPOTENCY_MAX = 128
 _CONTACT_FIELDS = frozenset({"name", "email", "telefon", "adresse"})
 
+portal_directory_bindings = Table(
+    "portal_directory_bindings",
+    MetaData(),
+    Column("identity_id", Uuid, primary_key=True),
+    Column("role", String, nullable=False),
+    Column("entry_id", Uuid, nullable=False),
+    CheckConstraint("role IN ('seller', 'creator')", name="portal_directory_bindings_role_check"),
+)
+
 
 @dataclass(frozen=True)
 class PortalDirectoryBinding:
@@ -59,8 +79,19 @@ def _read_binding(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
 ) -> PortalDirectoryBinding | None:
     _reject_contact_query(request)
-    bindings = getattr(request.app.state, "portal_directory_bindings", {})
-    return bindings.get(subject.identity_id)
+    bindings = portal_directory_bindings.c
+    try:
+        with open_session(_database()) as session:
+            row = session.execute(
+                select(bindings.role, bindings.entry_id).where(
+                    bindings.identity_id == subject.identity_id
+                )
+            ).one_or_none()
+    except SQLAlchemyError as exc:
+        raise _internal() from exc
+    if row is None or row.role not in ("seller", "creator"):
+        return None
+    return PortalDirectoryBinding(row.role, row.entry_id)
 
 
 PortalReader = Annotated[PortalDirectoryBinding | None, Depends(_read_binding)]
@@ -198,11 +229,11 @@ def _list_page(
             after = uuid.UUID(cursor)
         except ValueError as exc:
             raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.") from exc
+    if binding is None:
+        return {"items": [], "next_cursor": None}
     try:
         with open_session(_database()) as session:
-            stmt = select(table).order_by(table.c.id)
-            if binding is not None:
-                stmt = stmt.where(_visibility_filter(table, binding))
+            stmt = select(table).where(_visibility_filter(table, binding)).order_by(table.c.id)
             if after is not None:
                 stmt = stmt.where(table.c.id > after)
             stmt = stmt.limit(limit + 1)
@@ -219,7 +250,7 @@ def _list_page(
         for name in columns:
             value = row[name]
             item[name] = str(value) if isinstance(value, uuid.UUID) else value
-        if binding is not None and table in (portal_sellers, portal_creators):
+        if table in (portal_sellers, portal_creators):
             item.update(region="Fiktive Testregion", data_source="Fiktives Pilotbeispiel")
         items.append(item)
     return {"items": items, "next_cursor": next_cursor}
