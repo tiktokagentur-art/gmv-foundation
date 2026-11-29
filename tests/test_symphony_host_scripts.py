@@ -121,6 +121,40 @@ class BwrapLiveTests(unittest.TestCase):
             self.assertEqual(auth.read_text(encoding="utf-8"), '{"dummy": true}')
 
 
+    def test_inner_processes_die_with_bwrap_unshare_pid(self) -> None:
+        """Samira #172 (b): Enkel in bwrap überleben das Beenden von bwrap nicht als Waisen."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home, pilot = Path(tmp) / "home", Path(tmp) / "pilot"
+            home.mkdir()
+            pilot.mkdir()
+            args = bwrap_args(home, pilot)
+            self.assertIn("--unshare-pid", args)
+            marker = f"4242.{os.getpid()}"  # eindeutiger sleep-Parameter
+            proc = subprocess.Popen(
+                ["bwrap", *args, "--", "bash", "-c",
+                 f"sleep {marker} & echo up > {pilot}/up; wait"])
+            self.addCleanup(subprocess.run, ["pkill", "-KILL", "-f", f"sleep {marker}"],
+                            check=False)
+            end = time.time() + 20
+            while not (pilot / "up").exists() and time.time() < end:
+                time.sleep(0.1)
+            self.assertTrue((pilot / "up").exists())
+            self.assertEqual(
+                subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True,
+                               check=False).returncode, 0)
+            proc.terminate()
+            proc.wait(timeout=20)
+            end = time.time() + 10
+            while time.time() < end:
+                if subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True,
+                                  check=False).returncode != 0:
+                    break
+                time.sleep(0.1)
+            self.assertNotEqual(
+                subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True,
+                               check=False).returncode, 0, "Enkel lebt als Waise weiter")
+
+
 class WrapperTests(unittest.TestCase):
     def test_run_symphony_refuses_without_approval(self) -> None:
         env = {k: v for k, v in os.environ.items() if k != "GMV_SYMPHONY_START_APPROVED"}
@@ -219,11 +253,22 @@ class WrapperTests(unittest.TestCase):
         self.assertTrue((HOST / "symphony_watchdog.py").is_file())
 
 
-STUB_TOKEN = """import os, subprocess, sys
+STUB_TOKEN = """import os, subprocess, sys, time
 args = sys.argv[1:]
 assert args[:2] == ["exec", "--"], args
 if os.environ.get("STUB_TOKEN_FAIL"):
     raise SystemExit(1)
+if os.environ.get("STUB_REVOKE_FILE"):
+    # Wie symphony_app_token.py: echte Signal-Weitergabe, danach der "Widerruf" (dauert).
+    sys.path.insert(0, os.environ["STUB_SCRIPTS"])
+    import symphony_app_token as tok
+    rc = 1
+    try:
+        rc = tok.call_forwarding_signals(args[2:], os.environ)
+    finally:
+        time.sleep(float(os.environ.get("STUB_REVOKE_DELAY", "0")))
+        open(os.environ["STUB_REVOKE_FILE"], "w").write("revoked")
+    raise SystemExit(rc)
 raise SystemExit(subprocess.call(args[2:]))
 """
 STUB_WATCHDOG = """import json, os, sys, time
@@ -231,6 +276,14 @@ from pathlib import Path
 a = sys.argv[1:]
 out = Path(a[a.index("--stdout-file") + 1])
 Path(os.environ["STUB_ARGS"]).write_text("\\n".join(a), encoding="utf-8")
+if os.environ.get("STUB_IGNORE_TERM"):
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if os.environ.get("STUB_GC_FILE"):
+    import subprocess
+    gc = subprocess.Popen(["sleep", "300"],
+                          start_new_session=os.environ.get("STUB_GC_MODE") == "setsid")
+    Path(os.environ["STUB_GC_FILE"]).write_text(str(gc.pid), encoding="utf-8")
 out.write_text(os.environ.get("STUB_OUTPUT", "Rate Limits\\n"), encoding="utf-8")
 time.sleep(float(os.environ.get("STUB_SLEEP", "0")))
 # Schreibpfade, die Symphony nutzen würde: logs-root und workspace.root der WORKFLOW.md
@@ -353,6 +406,221 @@ class WrapperFlowTests(unittest.TestCase):
         self.assertEqual(blocked.returncode, 13)
         self.assertIn("run_stop_active", blocked.stderr)
         self.assertFalse((self.base / "args-70").exists())
+
+    # --- Prozessbaum bei Abbruch (Samira, Review #172, Pflicht b) ---
+
+    @staticmethod
+    def _pid_alive(pid: int) -> bool:
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except OSError:
+            return False
+        return state != "Z"
+
+    def _kill_if_alive(self, pid: int) -> None:
+        if self._pid_alive(pid):
+            os.kill(pid, 9)
+
+    def _gc_pid(self, gc_file: Path, timeout: float = 30.0) -> int:
+        end = time.time() + timeout
+        while time.time() < end:
+            if gc_file.exists() and gc_file.read_text().strip():
+                pid = int(gc_file.read_text())
+                self.addCleanup(self._kill_if_alive, pid)
+                return pid
+            time.sleep(0.05)
+        self.fail("Enkelprozess wurde nicht gestartet")
+
+    def _assert_gone(self, pid: int, timeout: float = 15.0) -> None:
+        end = time.time() + timeout
+        while time.time() < end and self._pid_alive(pid):
+            time.sleep(0.05)
+        self.assertFalse(self._pid_alive(pid), "Enkelprozess lebt nach dem Abbruch noch")
+
+    def _start_wrapper(self, issue: str, **extra: str) -> subprocess.Popen:
+        env = {**os.environ, "GMV_SYMPHONY_START_APPROVED": "yes", "PILOT_DIR": str(self.pilot),
+               "GMV_HOME": str(self.base / "home"), "GMV_SYMPHONY_ISSUE": issue,
+               "STUB_SLOT_DIR": str(self.shared / "state" / "slots"),
+               "STUB_ARGS": str(self.base / f"args-{issue}"),
+               "STUB_SLOTS": str(self.base / f"slots-{issue}"), **extra}
+        proc = subprocess.Popen(["bash", str(self.bin / "run-symphony.sh")], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        return proc
+
+    def _assert_fail_closed(self, issue: str) -> None:
+        self.assertTrue((self.shared / "state" / "symphony-stop").exists())
+        self.assertIn(f"issue={issue} unknown_fail_closed", self.alerts())
+        self.assertEqual(list(self.slots.iterdir()), [])
+
+    def test_missing_verdict_kills_leftover_grandchild(self) -> None:
+        gc_file = self.base / "gc-80"
+        proc = self.run_wrapper("80", STUB_RC="1", STUB_REASON="none", STUB_GC_FILE=str(gc_file))
+        self.assertEqual(proc.returncode, 13, proc.stderr)
+        self.assertIn("Prozessbaum", proc.stderr)
+        self._assert_gone(int(gc_file.read_text()))
+        self._assert_fail_closed("80")
+
+    def test_regular_exit_with_leftover_grandchild_is_killed_and_unclear(self) -> None:
+        gc_file = self.base / "gc-81"
+        proc = self.run_wrapper("81", STUB_GC_FILE=str(gc_file))  # Verdict first_run_finished
+        self.assertEqual(proc.returncode, 13, proc.stderr)
+        self._assert_gone(int(gc_file.read_text()))
+        self._assert_fail_closed("81")
+
+    def test_regular_exit_without_leftover_stays_clean(self) -> None:
+        proc = self.run_wrapper("82")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("Prozessbaum", proc.stderr)
+        self.assertFalse((self.shared / "state" / "symphony-stop").exists())
+
+    def test_sigterm_to_wrapper_kills_whole_tree(self) -> None:
+        import signal as _signal
+
+        for n, mode in ((83, "plain"), (84, "setsid")):
+            with self.subTest(mode=mode):
+                gc_file = self.base / f"gc-{n}"
+                proc = self._start_wrapper(str(n), STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                           STUB_GC_MODE=mode, GMV_KILL_GRACE="5")
+                gc = self._gc_pid(gc_file)
+                proc.send_signal(_signal.SIGTERM)
+                _, err = proc.communicate(timeout=60)
+                self.assertEqual(proc.returncode, 13, err)
+                self._assert_gone(gc)
+                self._assert_fail_closed(str(n))
+                (self.shared / "state" / "symphony-stop").unlink(missing_ok=True)
+
+    def test_sigterm_ignored_escalates_to_kill(self) -> None:
+        import signal as _signal
+
+        gc_file = self.base / "gc-85"
+        proc = self._start_wrapper("85", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                   STUB_IGNORE_TERM="1", GMV_KILL_GRACE="1")
+        gc = self._gc_pid(gc_file)
+        proc.send_signal(_signal.SIGTERM)
+        _, err = proc.communicate(timeout=60)
+        self.assertEqual(proc.returncode, 13, err)
+        self._assert_gone(gc)
+        self._assert_fail_closed("85")
+        # Der Watchdog-Stub (ignoriert TERM) ist ebenfalls weg: kein Prozess dieses Laufs übrig.
+        out = subprocess.run(["pgrep", "-f", str(self.bin / "symphony_watchdog.py")],
+                             capture_output=True, check=False)
+        self.assertNotEqual(out.returncode, 0)
+
+    def test_sigint_to_wrapper_also_kills_tree(self) -> None:
+        import signal as _signal
+
+        gc_file = self.base / "gc-86"
+        proc = self._start_wrapper("86", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                   GMV_KILL_GRACE="5")
+        gc = self._gc_pid(gc_file)
+        proc.send_signal(_signal.SIGINT)
+        _, err = proc.communicate(timeout=60)
+        self.assertEqual(proc.returncode, 13, err)
+        self._assert_gone(gc)
+        self._assert_fail_closed("86")
+
+    # --- Review #173: Auflagen 1 bis 3 ---
+
+    def test_group_kill_escalation_does_not_cut_off_token_revoke(self) -> None:
+        """Auflage 1: KILL-Runde trifft den Token-Helfer nicht vor dem Widerruf."""
+        import signal as _signal
+
+        gc_file, revoked = self.base / "gc-90", self.base / "revoked-90"
+        proc = self._start_wrapper(
+            "90", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file), STUB_IGNORE_TERM="1",
+            STUB_REVOKE_FILE=str(revoked), STUB_REVOKE_DELAY="2",
+            STUB_SCRIPTS=str(ROOT / "scripts"), GMV_KILL_GRACE="1")
+        gc = self._gc_pid(gc_file)
+        proc.send_signal(_signal.SIGTERM)
+        _, err = proc.communicate(timeout=90)
+        self.assertEqual(proc.returncode, 13, err)
+        self.assertTrue(revoked.exists(), "Widerruf wurde durch die KILL-Runde abgeschnitten")
+        self._assert_gone(gc)
+        self._assert_fail_closed("90")
+
+    def test_revoke_grace_covers_worst_case_of_revoke(self) -> None:
+        """Bugbot #173: Wartefrist für den Widerruf >= Versuche x HTTP-Timeout + Pausen."""
+        import inspect
+
+        import symphony_app_token as tok
+
+        attempts = inspect.signature(tok.revoke).parameters["attempts"].default
+        src = (ROOT / "scripts" / "symphony_app_token.py").read_text(encoding="utf-8")
+        timeout = int(re.search(r"urlopen\(req, timeout=(\d+)\)", src).group(1))  # type: ignore[union-attr]
+        pauses = sum(2 * (i + 1) for i in range(attempts - 1))
+        worst = attempts * timeout + pauses
+        grace = int(re.search(r"^REVOKE_GRACE=(\d+)$",
+                              (HOST / "run-symphony.sh").read_text(encoding="utf-8"),
+                              re.M).group(1))  # type: ignore[union-attr]
+        self.assertGreaterEqual(grace, worst)
+
+    def test_kill_round_has_no_group_kill(self) -> None:
+        code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
+        self.assertNotIn("kill -KILL -- ", code)
+
+    def test_stale_pid_never_hits_foreign_process(self) -> None:
+        """Auflage 2: Eintrag = PID + Startzeit; wiederverwendete PID wird nie signalisiert."""
+        code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
+        helpers = code.split("# --- BEGIN tree helpers", 1)[1]
+        helpers = helpers.split("# --- END tree helpers ---", 1)[0]
+        helpers = helpers.split("\n", 1)[1]
+        script = helpers + """
+CHILD=""
+sleep 300 & V=$!
+info=$(proc_info "$V"); good="$V:${info#* }"; stale="$V:1"   # stale = andere Startzeit
+TREE_SNAP="$stale"
+refresh_snap
+echo "snap_after_refresh=[$TREE_SNAP]"
+signal_entries KILL "$stale"; sleep 0.3
+kill -0 "$V" 2>/dev/null && echo victim_alive_after_stale_kill
+entry_alive "$stale" && echo BAD_stale_alive
+entry_alive "$good" && echo good_alive
+signal_entries KILL "$good"; wait "$V" 2>/dev/null
+entry_alive "$good" && echo BAD_good_alive_after_kill || echo good_gone
+"""
+        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30,
+                             check=False)
+        lines = out.stdout.split("\n")
+        self.assertIn("snap_after_refresh=[]", lines, out.stderr)
+        self.assertIn("victim_alive_after_stale_kill", lines)
+        self.assertNotIn("BAD_stale_alive", lines)
+        self.assertIn("good_alive", lines)
+        self.assertIn("good_gone", lines)
+        self.assertNotIn("BAD_good_alive_after_kill", lines)
+
+    def test_on_signal_ignores_further_signals_instead_of_resetting(self) -> None:
+        code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
+        body = code.split("on_signal() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertNotIn("trap - ", body)
+        self.assertIn("trap '' TERM INT HUP", body)
+
+    def test_second_signal_during_abort_does_not_skip_cleanup(self) -> None:
+        import signal as _signal
+
+        gc_file = self.base / "gc-92"
+        proc = self._start_wrapper("92", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                   STUB_IGNORE_TERM="1", GMV_KILL_GRACE="2")
+        gc = self._gc_pid(gc_file)
+        for _ in range(4):
+            proc.send_signal(_signal.SIGTERM)
+            time.sleep(0.05)
+        proc.send_signal(_signal.SIGINT)
+        _, err = proc.communicate(timeout=90)
+        self.assertEqual(proc.returncode, 13, err)
+        self._assert_gone(gc)
+        self._assert_fail_closed("92")
+
+    def test_quota_rc9_is_not_overwritten_by_leftover(self) -> None:
+        gc_file = self.base / "gc-93"
+        proc = self.run_wrapper("93", STUB_OUTPUT="error: usage_limit_reached\n", STUB_RC="1",
+                                STUB_GC_FILE=str(gc_file))
+        self.assertEqual(proc.returncode, 9, proc.stderr)
+        self._assert_gone(int(gc_file.read_text()))
+        self.assertTrue((self.shared / "state" / "quota-stop").exists())
+        self.assertFalse((self.shared / "state" / "symphony-stop").exists())
+        self.assertNotIn("unknown_fail_closed", self.alerts())
+        self.assertEqual(list(self.slots.iterdir()), [])
 
     def test_path_overrides_are_rejected(self) -> None:
         for var in ("GMV_SHARED_SLOT_DIR", "GMV_SHARED_SLOT_LOCK", "GMV_ALERTS_LOG",

@@ -253,3 +253,101 @@ def test_watchdog_never_prints_environment(tmp_path: Path) -> None:
          "--max-runtime", "0.5", "--", sys.executable, "-c", "import time; time.sleep(30)"],
         capture_output=True, text=True, env=env, timeout=30, check=False)
     assert "ghs_dummyvalue_not_real" not in proc.stderr + proc.stdout
+
+
+# --- Prozessbaum bei Abbruch des Wächters selbst (Samira, Review #172, Pflicht a) ---
+
+
+def _spawn_watchdog(tmp: Path, name: str, command: list[str]):
+    log = tmp / f"{name}.log"
+    log.write_text("")
+    proc = subprocess.Popen(
+        [sys.executable, str(WATCHDOG), "--log", str(log), "--stdout-file",
+         str(tmp / f"{name}.out"), "--log-from-start", "--grace", "2", "--poll", "0.05",
+         "--", *command],
+        stderr=subprocess.PIPE, text=True)
+    assert proc.stderr is not None
+    lines: list[str] = []
+    started = None
+    while started is None:
+        line = proc.stderr.readline()
+        assert line, "watchdog ended before start"
+        lines.append(line)
+        if line.startswith("{") and json.loads(line)["watchdog"] == "started":
+            started = json.loads(line)["pid"]
+    return proc, started, lines
+
+
+def _wait_gone(pid: int, timeout: float = 5.0) -> bool:
+    import time
+
+    end = time.time() + timeout
+    while time.time() < end:
+        if not _alive(pid):
+            return True
+        time.sleep(0.05)
+    return not _alive(pid)
+
+
+GRANDCHILD_CMD = [
+    sys.executable, "-c",
+    "import subprocess,sys,time; p=subprocess.Popen(['sleep','600']);"
+    "print('GRANDCHILD',p.pid,file=sys.stderr,flush=True); time.sleep(600)",
+]
+
+
+@pytest.mark.parametrize("sig", [15, 2, 1])
+def test_signal_to_watchdog_stops_tree_and_writes_verdict(tmp_path: Path, sig: int) -> None:
+    proc, child_pid, lines = _spawn_watchdog(tmp_path, "sig", GRANDCHILD_CMD)
+    import time
+
+    gc_pid = None
+    end = time.time() + 10
+    while gc_pid is None and time.time() < end:
+        ds = wd.descendants(child_pid)
+        gc_pid = ds[0] if ds else None
+        time.sleep(0.05)
+    assert gc_pid is not None
+    proc.send_signal(sig)
+    _, rest = proc.communicate(timeout=30)
+    events = [json.loads(ln) for ln in (*lines, *rest.splitlines()) if ln.startswith("{")]
+    stops = [e for e in events if e["watchdog"] == "stop"]
+    assert len(stops) == 1
+    assert stops[0]["reason"] == {15: "signal_sigterm", 2: "signal_sigint", 1: "signal_sighup"}[sig]
+    assert [e for e in events if e["watchdog"] == "terminated"][-1]["clean"] is True
+    assert proc.returncode == 1
+    assert _wait_gone(child_pid)
+    assert _wait_gone(gc_pid)
+
+
+def test_unexpected_exception_after_start_stops_tree(tmp_path: Path, monkeypatch, capsys) -> None:
+    def boom(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(wd, "tail", boom)
+    log = tmp_path / "x.log"
+    log.write_text("")
+    with pytest.raises(RuntimeError):
+        wd.main(["--log", str(log), "--stdout-file", str(tmp_path / "x.out"), "--grace", "2",
+                 "--", *GRANDCHILD_CMD])
+    events = [json.loads(ln) for ln in capsys.readouterr().err.splitlines() if ln.startswith("{")]
+    pid = next(e["pid"] for e in events if e["watchdog"] == "started")
+    stops = [e for e in events if e["watchdog"] == "stop"]
+    assert len(stops) == 1
+    assert stops[0]["reason"].startswith("watchdog_exception RuntimeError")
+    assert [e for e in events if e["watchdog"] == "terminated"][-1]["clean"] is True
+    assert _wait_gone(pid)
+
+
+def test_sigkill_of_watchdog_kills_direct_child(tmp_path: Path) -> None:
+    import time
+
+    proc, child_pid, _ = _spawn_watchdog(tmp_path, "kill9", GRANDCHILD_CMD)
+    end = time.time() + 10
+    while not wd.descendants(child_pid) and time.time() < end:  # Kind ist fertig gestartet
+        time.sleep(0.05)
+    assert wd.descendants(child_pid)
+    time.sleep(0.3)  # GRANDCHILD-Zeile ist geschrieben; das Kind schreibt danach nicht mehr
+    proc.kill()
+    proc.wait(timeout=10)
+    assert _wait_gone(child_pid)
