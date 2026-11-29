@@ -29,10 +29,14 @@ PORTAL_TABLES = (
     "portal_sellers",
     "portal_creators",
 )
+CAMPAIGN_LIST = "/v1/portal/campaigns"
+SAMPLE_REQUEST_LIST = "/v1/portal/sample-requests"
+FLOW_READ_ROUTES = (CAMPAIGN_LIST, SAMPLE_REQUEST_LIST)
 READ_ROUTES = (
     "/v1/portal/creators",
     "/v1/portal/sellers",
     "/v1/portal/products",
+    *FLOW_READ_ROUTES,
 )
 WRITE_ROUTES = (
     "/v1/portal/campaigns",
@@ -222,6 +226,22 @@ def test_read_routes_require_scope(portal_client, path: str) -> None:
     assert isinstance(body["items"], list)
 
 
+@pytest.mark.parametrize("path", FLOW_READ_ROUTES)
+def test_flow_lists_are_empty_before_creating_entries(portal_client, path: str) -> None:
+    client, reader, _writer, _other, _ids = portal_client
+    response = client.get(path, headers=_bearer(reader.key))
+    assert response.status_code == 200
+    assert response.json() == {"items": [], "next_cursor": None}
+
+
+@pytest.mark.parametrize("path", FLOW_READ_ROUTES)
+@pytest.mark.parametrize("params", [{"cursor": "kein-uuid"}, {"limit": 0}, {"limit": 101}])
+def test_flow_lists_reject_invalid_pagination(portal_client, path: str, params: dict) -> None:
+    client, reader, _writer, _other, _ids = portal_client
+    response = client.get(path, params=params, headers=_bearer(reader.key))
+    _assert_error(response, 400, "validation_error")
+
+
 @pytest.mark.parametrize("path", WRITE_ROUTES)
 def test_write_routes_require_scope(portal_client, path: str) -> None:
     client, reader, writer, other, _ids = portal_client
@@ -266,7 +286,7 @@ def test_catalog_lists_fictional_entries(portal_client) -> None:
 
 
 def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -> None:
-    client, _reader, seller, _other, ids = portal_client
+    client, reader, seller, _other, ids = portal_client
     creator = second_writer
     assert seller.identity_id != creator.identity_id
     campaign = _post(
@@ -303,6 +323,31 @@ def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -
         "/v1/portal/sample-requests",
         {"interest_id": interest, "quantity": 1},
     )
+    headers = _bearer(reader.key)
+    campaigns = client.get(CAMPAIGN_LIST, headers=headers)
+    assert campaigns.status_code == 200
+    assert campaigns.json() == {
+        "items": [
+            {
+                "id": campaign,
+                "product_id": str(ids["product"]),
+                "video_format": "portrait",
+                "sample_available": True,
+            }
+        ],
+        "next_cursor": None,
+    }
+    expected_request = {
+        "id": request,
+        "interest_id": interest,
+        "quantity": 1,
+        "campaign_id": campaign,
+        "product_id": str(ids["product"]),
+        "decision_id": None,
+    }
+    requests = client.get(SAMPLE_REQUEST_LIST, headers=headers)
+    assert requests.status_code == 200
+    assert requests.json() == {"items": [expected_request], "next_cursor": None}
     decision = _post(
         client,
         seller.key,
@@ -313,6 +358,16 @@ def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -
             "reason": "Fiktives Muster ist verfuegbar.",
         },
     )
+    requests = client.get(SAMPLE_REQUEST_LIST, headers=headers)
+    assert requests.status_code == 200
+    assert requests.json() == {
+        "items": [{**expected_request, "decision_id": decision}],
+        "next_cursor": None,
+    }
+    for path, cursor in ((CAMPAIGN_LIST, campaign), (SAMPLE_REQUEST_LIST, request)):
+        after = client.get(path, params={"cursor": cursor, "limit": 1}, headers=headers)
+        assert after.status_code == 200
+        assert after.json() == {"items": [], "next_cursor": None}
     again = _post(
         client,
         seller.key,

@@ -273,6 +273,18 @@ def _check_limit(limit: int) -> None:
         raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.")
 
 
+@router.get("/campaigns")
+def list_campaigns(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    return _list_page(
+        portal_campaigns, cursor, limit, ("id", "product_id", "video_format", "sample_available")
+    )
+
+
 @router.post("/campaigns", status_code=201)
 def create_campaign(
     payload: CampaignCreate,
@@ -327,6 +339,38 @@ def create_interest(
         key=idempotency_key,
         payload=payload,
         build=build,
+    )
+
+
+@router.get("/sample-requests")
+def list_sample_requests(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    requests = (
+        select(
+            portal_sample_requests.c.id,
+            portal_sample_requests.c.interest_id,
+            portal_sample_requests.c.quantity,
+            portal_interests.c.campaign_id,
+            portal_campaigns.c.product_id,
+            portal_decisions.c.id.label("decision_id"),
+        )
+        .select_from(portal_sample_requests)
+        .join(portal_interests, portal_sample_requests.c.interest_id == portal_interests.c.id)
+        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
+        .outerjoin(
+            portal_decisions, portal_decisions.c.sample_request_id == portal_sample_requests.c.id
+        )
+        .subquery()
+    )
+    return _list_page(
+        requests,
+        cursor,
+        limit,
+        ("id", "interest_id", "quantity", "campaign_id", "product_id", "decision_id"),
     )
 
 
