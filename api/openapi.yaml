@@ -483,6 +483,24 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
   /v1/portal/campaigns:
+    get:
+      operationId: listPortalCampaigns
+      summary: Fiktive Kampagnen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalCampaignPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalCampaign
       summary: Kampagne für ein fiktives Produkt anlegen
@@ -543,6 +561,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/sample-requests:
+    get:
+      operationId: listPortalSampleRequests
+      summary: Fiktive Musteranfragen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalSampleRequestPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalSampleRequest
       summary: Ein Muster zur Kampagne anfragen
@@ -1159,6 +1195,79 @@ components:
           anyOf:
             - type: string
               minLength: 1
+            - type: "null"
+    PortalCampaignPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalCampaign"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalSampleRequestPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalSampleRequest"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalCampaign:
+      type: object
+      additionalProperties: false
+      required: [id, product_id, video_format, sample_available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        video_format:
+          type: string
+          enum: [portrait, landscape, square]
+        sample_available:
+          type: boolean
+    PortalSampleRequest:
+      type: object
+      additionalProperties: false
+      required: [id, interest_id, quantity, campaign_id, product_id, decision_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        interest_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        campaign_id:
+          type: string
+          format: uuid
+          description: Kampagne des zugehörigen Interesses.
+        product_id:
+          type: string
+          format: uuid
+          description: Produkt der zugehörigen Kampagne.
+        decision_id:
+          description: Kennung der Entscheidung oder null bei einer offenen Anfrage.
+          anyOf:
+            - type: string
+              format: uuid
             - type: "null"
     PortalCampaignCreate:
       type: object

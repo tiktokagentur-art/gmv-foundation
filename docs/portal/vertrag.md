@@ -6,6 +6,8 @@ Der [OpenAPI-Vertrag](../../api/openapi.yaml) beschreibt die Portal-Schnittstell
 
 Alle Portal-Pfade beginnen mit `/v1/portal/`. `GET /creators`, `GET /sellers` und `GET /products` unter diesem Präfix liefern eine Seite fiktiver Katalogeinträge mit `items` und `next_cursor`. Sie verwenden dieselben Parameter Cursor und Limit wie `/v1/work-items` und `/v1/audit-events`. Ein leerer Bestand ergibt `items: []` und `next_cursor: null`. Produkte sind einem Händler zugeordnet.
 
+Für `GET /campaigns` und `GET /sample-requests` gelten dieselben Regeln für Cursor, Limit und leere Seiten. Die Kampagnenliste enthält Kennung, Produkt, Videoformat und Musterverfügbarkeit. Die Liste der Musteranfragen enthält Kennung, Interesse, Menge, die aus dem Interesse ermittelte Kampagne und deren Produkt. `decision_id` enthält die Kennung der Entscheidung und ist `null`, solange keine Entscheidung vorliegt.
+
 | Schritt | Operation unter `/v1/portal` | Eingabe und Bezug |
 | --- | --- | --- |
 | Kampagne | `POST /campaigns` | Produkt-ID, gewünschtes Videoformat und Musterverfügbarkeit |
