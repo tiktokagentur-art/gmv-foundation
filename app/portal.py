@@ -1,0 +1,445 @@
+"""Portal HTTP routes under ``/v1/portal`` for fictional T3 data.
+
+Writes are idempotent per workload, operation and ``Idempotency-Key``. The stored
+response lives in ``portal_idempotency_keys`` and is written in the same
+transaction as the resource, so a replay after a restart or on another instance
+returns the same answer. Same key with another body is ``409 idempotency_conflict``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from collections.abc import Callable
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import insert, select, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.config import database_url
+from app.credentials import WorkloadSubject
+from app.db import (
+    open_session,
+    portal_campaigns,
+    portal_creators,
+    portal_decisions,
+    portal_feedback_items,
+    portal_idempotency_keys,
+    portal_interests,
+    portal_products,
+    portal_sample_requests,
+    portal_sellers,
+    portal_video_links,
+)
+from app.domain.errors import DomainContractError, ErrorCode
+from app.scopes import require_scope
+
+router = APIRouter(prefix="/v1/portal")
+
+_IDEMPOTENCY_MAX = 128
+
+
+def _v1_error(code: ErrorCode, message: str) -> DomainContractError:
+    return DomainContractError(code, message)
+
+
+def _internal() -> DomainContractError:
+    return _v1_error(ErrorCode.INTERNAL, "Interner Fehler.")
+
+
+def _database():
+    url = database_url()
+    if url is None:
+        raise _internal()
+    return url
+
+
+def require_idempotency_key(
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> str:
+    if idempotency_key is None or not idempotency_key.strip():
+        raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.")
+    key = idempotency_key.strip()
+    if len(key) > _IDEMPOTENCY_MAX:
+        raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.")
+    return key
+
+
+def _request_hash(operation: str, payload: BaseModel) -> str:
+    body = json.dumps(
+        {"operation": operation, "body": payload.model_dump(mode="json")},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def _idempotent_create(
+    *,
+    subject: WorkloadSubject,
+    operation: str,
+    key: str,
+    payload: BaseModel,
+    build: Callable[[Session], dict[str, str]],
+) -> dict[str, str]:
+    """Run ``build`` once per key. A replay returns the stored response.
+
+    An advisory transaction lock serializes concurrent requests with the same key.
+    Failures are not stored, so the caller may retry after fixing the cause.
+    """
+    digest = _request_hash(operation, payload)
+    lock_name = f"{subject.identity_id}|{operation}|{key}"
+    try:
+        with open_session(_database()) as session:
+            session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"),
+                {"name": lock_name},
+            )
+            stored = session.execute(
+                select(
+                    portal_idempotency_keys.c.request_hash,
+                    portal_idempotency_keys.c.response_body,
+                ).where(
+                    portal_idempotency_keys.c.workload == subject.identity_id,
+                    portal_idempotency_keys.c.operation == operation,
+                    portal_idempotency_keys.c.key == key,
+                )
+            ).one_or_none()
+            if stored is not None:
+                if stored.request_hash != digest:
+                    raise _v1_error(ErrorCode.IDEMPOTENCY_CONFLICT, "Zustandskonflikt.")
+                return dict(stored.response_body)
+            body = build(session)
+            session.execute(
+                insert(portal_idempotency_keys).values(
+                    id=uuid.uuid4(),
+                    workload=subject.identity_id,
+                    operation=operation,
+                    key=key,
+                    request_hash=digest,
+                    response_status=201,
+                    response_body=body,
+                )
+            )
+            session.commit()
+            return body
+    except DomainContractError:
+        raise
+    except IntegrityError as exc:
+        raise _v1_error(ErrorCode.INVALID_STATE, "Zustandskonflikt.") from exc
+    except SQLAlchemyError as exc:
+        raise _internal() from exc
+
+
+def _exists(session: Session, table, row_id: uuid.UUID) -> bool:
+    return session.execute(select(table.c.id).where(table.c.id == row_id)).first() is not None
+
+
+def _list_page(table, cursor: str | None, limit: int, columns: tuple[str, ...]) -> dict[str, Any]:
+    after = None
+    if cursor is not None:
+        try:
+            after = uuid.UUID(cursor)
+        except ValueError as exc:
+            raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.") from exc
+    try:
+        with open_session(_database()) as session:
+            stmt = select(table).order_by(table.c.id)
+            if after is not None:
+                stmt = stmt.where(table.c.id > after)
+            stmt = stmt.limit(limit + 1)
+            rows = [dict(row) for row in session.execute(stmt).mappings().all()]
+    except SQLAlchemyError as exc:
+        raise _internal() from exc
+    next_cursor = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        next_cursor = str(rows[-1]["id"])
+    items = []
+    for row in rows:
+        item = {}
+        for name in columns:
+            value = row[name]
+            item[name] = str(value) if isinstance(value, uuid.UUID) else value
+        items.append(item)
+    return {"items": items, "next_cursor": next_cursor}
+
+
+class CampaignCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product_id: uuid.UUID
+    video_format: str
+    sample_available: bool
+
+    @field_validator("video_format")
+    @classmethod
+    def _format(cls, value: str) -> str:
+        if value not in {"portrait", "landscape", "square"}:
+            raise ValueError("ungültiges Videoformat")
+        return value
+
+
+class InterestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    campaign_id: uuid.UUID
+    creator_id: uuid.UUID
+
+
+class SampleRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    interest_id: uuid.UUID
+    quantity: int = Field(..., ge=1, le=2147483647)
+
+
+class DecisionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sample_request_id: uuid.UUID
+    outcome: str
+    reason: str = Field(..., min_length=1)
+
+    @field_validator("outcome")
+    @classmethod
+    def _outcome(cls, value: str) -> str:
+        if value not in {"approved", "rejected"}:
+            raise ValueError("ungültige Entscheidung")
+        return value
+
+
+class VideoLinkCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision_id: uuid.UUID
+    video_url: AnyHttpUrl
+
+    @field_validator("video_url")
+    @classmethod
+    def _url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        if not str(value).startswith("https://example.invalid/"):
+            raise ValueError("ungültige Video-URL")
+        return value
+
+
+class FeedbackCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    video_link_id: uuid.UUID
+    note: str = Field(..., min_length=1)
+
+
+@router.get("/creators")
+def list_creators(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    return _list_page(
+        portal_creators,
+        cursor,
+        limit,
+        ("id", "role", "label", "region", "data_source", "legal_basis", "status"),
+    )
+
+
+@router.get("/sellers")
+def list_sellers(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    return _list_page(
+        portal_sellers,
+        cursor,
+        limit,
+        ("id", "role", "label", "region", "data_source", "legal_basis", "status"),
+    )
+
+
+@router.get("/products")
+def list_products(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    return _list_page(portal_products, cursor, limit, ("id", "seller_id", "label"))
+
+
+def _check_limit(limit: int) -> None:
+    if limit < 1 or limit > 100:
+        raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.")
+
+
+@router.post("/campaigns", status_code=201)
+def create_campaign(
+    payload: CampaignCreate,
+    subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
+    idempotency_key: Annotated[str, Depends(require_idempotency_key)],
+) -> dict[str, str]:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_products, payload.product_id):
+            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
+        created = uuid.uuid4()
+        session.execute(
+            insert(portal_campaigns).values(
+                id=created,
+                product_id=payload.product_id,
+                video_format=payload.video_format,
+                sample_available=payload.sample_available,
+            )
+        )
+        return {"id": str(created)}
+
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/campaigns",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
+    )
+
+
+@router.post("/interests", status_code=201)
+def create_interest(
+    payload: InterestCreate,
+    subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
+    idempotency_key: Annotated[str, Depends(require_idempotency_key)],
+) -> dict[str, str]:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_campaigns, payload.campaign_id):
+            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
+        if not _exists(session, portal_creators, payload.creator_id):
+            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
+        created = uuid.uuid4()
+        session.execute(
+            insert(portal_interests).values(
+                id=created, campaign_id=payload.campaign_id, creator_id=payload.creator_id
+            )
+        )
+        return {"id": str(created)}
+
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/interests",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
+    )
+
+
+@router.post("/sample-requests", status_code=201)
+def create_sample_request(
+    payload: SampleRequestCreate,
+    subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
+    idempotency_key: Annotated[str, Depends(require_idempotency_key)],
+) -> dict[str, str]:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_interests, payload.interest_id):
+            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
+        created = uuid.uuid4()
+        session.execute(
+            insert(portal_sample_requests).values(
+                id=created, interest_id=payload.interest_id, quantity=payload.quantity
+            )
+        )
+        return {"id": str(created)}
+
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/sample-requests",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
+    )
+
+
+@router.post("/decisions", status_code=201)
+def create_decision(
+    payload: DecisionCreate,
+    subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
+    idempotency_key: Annotated[str, Depends(require_idempotency_key)],
+) -> dict[str, str]:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_sample_requests, payload.sample_request_id):
+            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
+        created = uuid.uuid4()
+        session.execute(
+            insert(portal_decisions).values(
+                id=created,
+                sample_request_id=payload.sample_request_id,
+                outcome=payload.outcome,
+                reason=payload.reason,
+            )
+        )
+        return {"id": str(created)}
+
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/decisions",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
+    )
+
+
+@router.post("/video-links", status_code=201)
+def create_video_link(
+    payload: VideoLinkCreate,
+    subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
+    idempotency_key: Annotated[str, Depends(require_idempotency_key)],
+) -> dict[str, str]:
+    def build(session: Session) -> dict[str, str]:
+        outcome = session.execute(
+            select(portal_decisions.c.outcome).where(portal_decisions.c.id == payload.decision_id)
+        ).scalar_one_or_none()
+        if outcome is None:
+            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
+        if outcome != "approved":
+            raise _v1_error(ErrorCode.INVALID_STATE, "Zustandskonflikt.")
+        created = uuid.uuid4()
+        session.execute(
+            insert(portal_video_links).values(
+                id=created,
+                decision_id=payload.decision_id,
+                decision_outcome="approved",
+                video_url=str(payload.video_url),
+            )
+        )
+        return {"id": str(created)}
+
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/video-links",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
+    )
+
+
+@router.post("/feedback-items", status_code=201)
+def create_feedback(
+    payload: FeedbackCreate,
+    subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
+    idempotency_key: Annotated[str, Depends(require_idempotency_key)],
+) -> dict[str, str]:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_video_links, payload.video_link_id):
+            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
+        created = uuid.uuid4()
+        session.execute(
+            insert(portal_feedback_items).values(
+                id=created, video_link_id=payload.video_link_id, note=payload.note
+            )
+        )
+        return {"id": str(created)}
+
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/feedback-items",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
+    )

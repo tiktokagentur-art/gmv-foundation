@@ -1,8 +1,8 @@
 """HTTP skeleton. Liveness does not touch the database.
 
 Responses carry ``X-Request-ID``. ``/health`` and ``/ready`` keep their bodies.
-Paths under ``/v1`` use the V1 ErrorBody for 401, 403, 404, and for an
-unhandled 500.
+Paths under ``/v1`` use the V1 ErrorBody for 400, 401, 403, 404, 409,
+and for an unhandled 500.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import logging
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -18,8 +19,10 @@ from app.auth import require_workload_credential
 from app.config import database_url
 from app.credentials import WorkloadSubject
 from app.db import database_ready
+from app.domain.errors import DomainContractError
 from app.errors import current_request_id, is_v1_path, v1_error_response
 from app.logging_config import configure_logging
+from app.portal import router as portal_router
 from app.request_id import RequestIdMiddleware
 
 logger = logging.getLogger(__name__)
@@ -30,6 +33,9 @@ def create_app() -> FastAPI:
     application = FastAPI(title="GMV Foundation", version="0.1.0")
     application.add_middleware(RequestIdMiddleware)
     application.add_exception_handler(StarletteHTTPException, _http_error)
+    application.add_exception_handler(RequestValidationError, _validation_error)
+    application.add_exception_handler(DomainContractError, _domain_error)
+    application.include_router(portal_router)
 
     @application.get("/health")
     def health() -> dict[str, str]:
@@ -55,6 +61,33 @@ def create_app() -> FastAPI:
         return {"identity_id": str(subject.identity_id), "kind": subject.kind}
 
     return application
+
+
+async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Map FastAPI request validation under ``/v1`` onto ErrorBody 400."""
+    if is_v1_path(request.url.path):
+        request_id = current_request_id()
+        if request_id is not None:
+            body = v1_error_response(400, request_id)
+            if body is not None:
+                return body
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+
+
+async def _domain_error(request: Request, exc: DomainContractError) -> JSONResponse:
+    """Map a domain contract error under ``/v1`` onto ErrorBody."""
+    if is_v1_path(request.url.path):
+        request_id = current_request_id()
+        if request_id is not None:
+            body = v1_error_response(
+                exc.http_status,
+                request_id,
+                code=exc.code.value,
+                message=str(exc) or None,
+            )
+            if body is not None:
+                return body
+    return JSONResponse(status_code=exc.http_status, content={"detail": str(exc)})
 
 
 async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:

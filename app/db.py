@@ -25,6 +25,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import NullPool
 
@@ -137,6 +138,40 @@ portal_feedback_items = _portal_table(
     Column("video_link_id", Uuid, ForeignKey("portal_video_links.id"), nullable=False),
     Column("note", Text, nullable=False),
     CheckConstraint("note <> ''", name="portal_feedback_items_note_check"),
+)
+portal_idempotency_keys = Table(
+    "portal_idempotency_keys",
+    Base.metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("workload", Uuid, nullable=False),
+    Column("operation", String(128), nullable=False),
+    Column("key", String(128), nullable=False),
+    Column("request_hash", String(64), nullable=False),
+    Column("response_status", Integer, nullable=False),
+    Column("response_body", JSONB, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint(
+        "workload",
+        "operation",
+        "key",
+        name="portal_idempotency_keys_workload_operation_key_key",
+    ),
+    CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="portal_idempotency_keys_hash_check"),
+    CheckConstraint(
+        "response_status BETWEEN 200 AND 299", name="portal_idempotency_keys_status_check"
+    ),
+    CheckConstraint("key <> ''", name="portal_idempotency_keys_key_check"),
+)
+portal_workload_scopes = Table(
+    "portal_workload_scopes",
+    Base.metadata,
+    Column("identity_id", Uuid, primary_key=True),
+    Column("scope", String(32), primary_key=True),
+    Column("granted_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint(
+        "scope IN ('portal.read', 'portal.write', 'portal.admin')",
+        name="portal_workload_scopes_scope_check",
+    ),
 )
 
 
