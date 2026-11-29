@@ -529,8 +529,8 @@ class WrapperFlowTests(unittest.TestCase):
         gc_file, revoked = self.base / "gc-90", self.base / "revoked-90"
         proc = self._start_wrapper(
             "90", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file), STUB_IGNORE_TERM="1",
-            STUB_REVOKE_FILE=str(revoked), STUB_REVOKE_DELAY="2", STUB_SCRIPTS=str(ROOT / "scripts"),
-            GMV_KILL_GRACE="1")
+            STUB_REVOKE_FILE=str(revoked), STUB_REVOKE_DELAY="2",
+            STUB_SCRIPTS=str(ROOT / "scripts"), GMV_KILL_GRACE="1")
         gc = self._gc_pid(gc_file)
         proc.send_signal(_signal.SIGTERM)
         _, err = proc.communicate(timeout=90)
@@ -546,7 +546,8 @@ class WrapperFlowTests(unittest.TestCase):
     def test_stale_pid_never_hits_foreign_process(self) -> None:
         """Auflage 2: Eintrag = PID + Startzeit; wiederverwendete PID wird nie signalisiert."""
         code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
-        helpers = code.split("# --- BEGIN tree helpers", 1)[1].split("# --- END tree helpers ---", 1)[0]
+        helpers = code.split("# --- BEGIN tree helpers", 1)[1]
+        helpers = helpers.split("# --- END tree helpers ---", 1)[0]
         helpers = helpers.split("\n", 1)[1]
         script = helpers + """
 CHILD=""
