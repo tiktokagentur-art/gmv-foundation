@@ -199,7 +199,33 @@ def test_unreadable_log_stays_fail_closed(tmp_path: Path) -> None:
             capture_output=True, text=True, timeout=30, check=False)
     finally:
         log_path.chmod(0o644)
-    assert "Traceback" not in proc.stderr or "log_unreadable" in proc.stderr
+    assert "Traceback" not in proc.stderr
+    events = [json.loads(ln) for ln in proc.stderr.splitlines() if ln.startswith("{")]
+    stop = next(e for e in events if e["watchdog"] == "stop")
+    term = next(e for e in events if e["watchdog"] == "terminated")
+    assert stop["reason"] == "log_unreadable"
+    assert (proc.returncode, term["clean"]) == (1, True)
+
+
+def test_unreadable_log_dir_stays_fail_closed(tmp_path: Path) -> None:
+    """Verzeichnis-Modus ohne --log-from-start: OSError an is_dir()/iterdir wird zum Verdict."""
+    logdir = tmp_path / "log"
+    logdir.mkdir()
+    (logdir / "symphony.log.1").write_text(
+        "x info: Dispatching issue to agent: issue_id=87\n", encoding="utf-8")
+    cmd = [sys.executable, "-c",
+           "import subprocess,sys,time; p=subprocess.Popen(['sleep','600']);"
+           "print('GRANDCHILD',p.pid,file=sys.stderr,flush=True); time.sleep(600)"]
+    try:
+        logdir.chmod(0o000)
+        proc = subprocess.run(
+            [sys.executable, str(WATCHDOG), "--log", str(logdir), "--stdout-file",
+             str(tmp_path / "run.out"), "--grace", "2", "--poll", "0.05",
+             "--", *cmd],
+            capture_output=True, text=True, timeout=30, check=False)
+    finally:
+        logdir.chmod(0o755)
+    assert "Traceback" not in proc.stderr
     events = [json.loads(ln) for ln in proc.stderr.splitlines() if ln.startswith("{")]
     stop = next(e for e in events if e["watchdog"] == "stop")
     term = next(e for e in events if e["watchdog"] == "terminated")
