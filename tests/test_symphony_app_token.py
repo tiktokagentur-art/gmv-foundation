@@ -231,6 +231,50 @@ class ExecTests(KeyTestCase):
             self.assertTrue(http.revoked)  # Widerruf läuft trotz Signal
             self.assertIs(signal.getsignal(signal.SIGTERM), before)
 
+    def test_term_during_revoke_does_not_abort_revoke(self) -> None:
+        """TERM im Fenster vor/während revoke() bricht den Widerruf nicht ab (Bugbot 4729494004)."""
+        import signal
+        import time
+
+        with tempfile.TemporaryDirectory() as tmp:
+            started, done = Path(tmp) / "started", Path(tmp) / "done"
+            script = Path(tmp) / "helper.py"
+            script.write_text(
+                "import sys, time\n"
+                f"sys.path.insert(0, {str(ROOT / 'scripts')!r})\n"
+                "import symphony_app_token as t\n"
+                "from pathlib import Path\n"
+                "key, started, done = Path(sys.argv[1]), sys.argv[2], sys.argv[3]\n"
+                "class Slow:\n"
+                "    def __call__(self, method, url, headers, body):\n"
+                "        if method == 'POST':\n"
+                "            return 201, {\n"
+                f"                'token': {FAKE_TOKEN!r}, 'expires_at': '2027-01-15T08:00:00Z',\n"
+                "                'permissions': {'issues': 'read', 'metadata': 'read'},\n"
+                "                'repository_selection': 'selected',\n"
+                "                'repositories': [{'full_name': t.REPOSITORY}]}\n"
+                "        if method == 'DELETE':\n"
+                "            open(started, 'w').write('1')\n"
+                "            time.sleep(1.0)\n"
+                "            return 204, None\n"
+                "        return 200, {}\n"
+                "rc = t.run_with_token(['true'], key, http=Slow())\n"
+                "open(done, 'w').write('revoked')\n"
+                "raise SystemExit(rc)\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.Popen(
+                [sys.executable, str(script), str(self.key), str(started), str(done)],
+            )
+            end = time.time() + 30
+            while not started.exists() and time.time() < end:
+                time.sleep(0.05)
+            self.assertTrue(started.exists(), "Widerruf hat nicht begonnen")
+            proc.send_signal(signal.SIGTERM)
+            rc = proc.wait(timeout=30)
+            self.assertEqual(rc, 0, f"Helfer starb durch TERM während revoke, rc={rc}")
+            self.assertEqual(done.read_text(encoding="utf-8"), "revoked")
+
     def test_selftest_output_has_no_token(self) -> None:
         from contextlib import redirect_stdout
         from io import StringIO

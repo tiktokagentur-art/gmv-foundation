@@ -211,6 +211,11 @@ def call_forwarding_signals(command: Sequence[str], env: Mapping[str, str]) -> i
     ``run_with_token``: Das Token würde nicht widerrufen (Samira, Review #172, Pflicht b).
     Der Prozess wartet, bis das Kind (der Wächter) seinen Baum beendet hat, und kehrt
     erst dann zurück; danach läuft der Widerruf.
+
+    TERM/INT/HUP bleiben bis nach ``revoke()`` in ``run_with_token`` auf Forward bzw.
+    ignore. Die Default-Handler werden hier nicht wiederhergestellt (Bugbot 4729494004,
+    Samira): Sonst tötet ein TERM im Fenster nach dem Kind und vor/während des Widerrufs
+    den Helfer, und das Token bleibt gültig.
     """
     proc: subprocess.Popen[bytes] | None = None
     pending: list[int] = []
@@ -225,7 +230,8 @@ def call_forwarding_signals(command: Sequence[str], env: Mapping[str, str]) -> i
             pass
 
     sigs = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
-    old = {s: signal.signal(s, forward) for s in sigs}
+    for s in sigs:
+        signal.signal(s, forward)
     try:
         proc = subprocess.Popen(list(command), env=dict(env))
         for signum in pending:
@@ -236,8 +242,9 @@ def call_forwarding_signals(command: Sequence[str], env: Mapping[str, str]) -> i
             except KeyboardInterrupt:  # defensiv; SIGINT wird oben weitergereicht
                 continue
     finally:
-        for s, handler in old.items():
-            signal.signal(s, handler)
+        # Nicht die Default-Handler: run_with_token stellt sie erst nach revoke() wieder her.
+        for s in sigs:
+            signal.signal(s, signal.SIG_IGN)
 
 
 def run_with_token(
@@ -251,15 +258,22 @@ def run_with_token(
     data = mint_installation_token(key_path, http=http)
     token = data["token"]
     print(f"installation token issued, expires_at={data['expires_at']}", file=sys.stderr)
+    sigs = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+    # Default-Handler erst nach revoke (Bugbot 4729494004, Samira).
+    old = {s: signal.signal(s, signal.SIG_IGN) for s in sigs}
     try:
-        with tempfile.TemporaryDirectory(prefix="gmv-symphony-auth-") as tmp:
-            env = child_env(os.environ, token, Path(tmp))
-            if runner is None:
-                return call_forwarding_signals(command, env)
-            return runner(list(command), env=env)
+        try:
+            with tempfile.TemporaryDirectory(prefix="gmv-symphony-auth-") as tmp:
+                env = child_env(os.environ, token, Path(tmp))
+                if runner is None:
+                    return call_forwarding_signals(command, env)
+                return runner(list(command), env=env)
+        finally:
+            ok = revoke(token, http)
+            print(f"installation token revoked={ok}", file=sys.stderr)
     finally:
-        ok = revoke(token, http)
-        print(f"installation token revoked={ok}", file=sys.stderr)
+        for s, handler in old.items():
+            signal.signal(s, handler)
 
 
 def selftest(key_path: Path, http: Http = urllib_http) -> int:
