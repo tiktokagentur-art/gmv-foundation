@@ -12,11 +12,12 @@ import hashlib
 import json
 import uuid
 from collections.abc import Callable
-from typing import Annotated, Any
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import insert, select, text
+from sqlalchemy import false, insert, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.selectable import Join
@@ -42,6 +43,27 @@ from app.scopes import require_scope
 router = APIRouter(prefix="/v1/portal")
 
 _IDEMPOTENCY_MAX = 128
+_CONTACT_FIELDS = frozenset({"name", "email", "telefon", "adresse"})
+
+
+@dataclass(frozen=True)
+class PortalDirectoryBinding:
+    """Server-side association between a workload and a portal directory entry."""
+
+    role: Literal["seller", "creator"]
+    entry_id: uuid.UUID
+
+
+def _read_binding(
+    request: Request,
+    subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+) -> PortalDirectoryBinding | None:
+    _reject_contact_query(request)
+    bindings = getattr(request.app.state, "portal_directory_bindings", {})
+    return bindings.get(subject.identity_id)
+
+
+PortalReader = Annotated[PortalDirectoryBinding | None, Depends(_read_binding)]
 
 
 def _v1_error(code: ErrorCode, message: str) -> DomainContractError:
@@ -59,9 +81,16 @@ def _database():
     return url
 
 
+def _reject_contact_query(request: Request) -> None:
+    if _CONTACT_FIELDS.intersection(request.query_params):
+        raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.")
+
+
 def require_idempotency_key(
+    request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> str:
+    _reject_contact_query(request)
     if idempotency_key is None or not idempotency_key.strip():
         raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.")
     key = idempotency_key.strip()
@@ -140,7 +169,29 @@ def _exists(session: Session, table, row_id: uuid.UUID) -> bool:
     return session.execute(select(table.c.id).where(table.c.id == row_id)).first() is not None
 
 
-def _list_page(table, cursor: str | None, limit: int, columns: tuple[str, ...]) -> dict[str, Any]:
+def _visibility_filter(table, binding: PortalDirectoryBinding):
+    if table is portal_sellers:
+        return table.c.id == binding.entry_id if binding.role == "seller" else false()
+    if table is portal_creators:
+        return table.c.id == binding.entry_id if binding.role == "creator" else false()
+    if binding.role == "creator":
+        creator_id = table.c.get("creator_id")
+        return creator_id == binding.entry_id if creator_id is not None else false()
+    if table is portal_products:
+        return table.c.seller_id == binding.entry_id
+    seller_products = select(portal_products.c.id).where(
+        portal_products.c.seller_id == binding.entry_id
+    )
+    return table.c.product_id.in_(seller_products)
+
+
+def _list_page(
+    table,
+    cursor: str | None,
+    limit: int,
+    columns: tuple[str, ...],
+    binding: PortalDirectoryBinding | None,
+) -> dict[str, Any]:
     after = None
     if cursor is not None:
         try:
@@ -150,6 +201,8 @@ def _list_page(table, cursor: str | None, limit: int, columns: tuple[str, ...]) 
     try:
         with open_session(_database()) as session:
             stmt = select(table).order_by(table.c.id)
+            if binding is not None:
+                stmt = stmt.where(_visibility_filter(table, binding))
             if after is not None:
                 stmt = stmt.where(table.c.id > after)
             stmt = stmt.limit(limit + 1)
@@ -166,6 +219,8 @@ def _list_page(table, cursor: str | None, limit: int, columns: tuple[str, ...]) 
         for name in columns:
             value = row[name]
             item[name] = str(value) if isinstance(value, uuid.UUID) else value
+        if binding is not None and table in (portal_sellers, portal_creators):
+            item.update(region="Fiktive Testregion", data_source="Fiktives Pilotbeispiel")
         items.append(item)
     return {"items": items, "next_cursor": next_cursor}
 
@@ -231,7 +286,7 @@ class FeedbackCreate(BaseModel):
 
 @router.get("/creators")
 def list_creators(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -241,12 +296,13 @@ def list_creators(
         cursor,
         limit,
         ("id", "role", "label", "region", "data_source", "legal_basis", "status"),
+        binding,
     )
 
 
 @router.get("/sellers")
 def list_sellers(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -256,17 +312,18 @@ def list_sellers(
         cursor,
         limit,
         ("id", "role", "label", "region", "data_source", "legal_basis", "status"),
+        binding,
     )
 
 
 @router.get("/products")
 def list_products(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
     _check_limit(limit)
-    return _list_page(portal_products, cursor, limit, ("id", "seller_id", "label"))
+    return _list_page(portal_products, cursor, limit, ("id", "seller_id", "label"), binding)
 
 
 def _check_limit(limit: int) -> None:
@@ -276,13 +333,17 @@ def _check_limit(limit: int) -> None:
 
 @router.get("/campaigns")
 def list_campaigns(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
     _check_limit(limit)
     return _list_page(
-        portal_campaigns, cursor, limit, ("id", "product_id", "video_format", "sample_available")
+        portal_campaigns,
+        cursor,
+        limit,
+        ("id", "product_id", "video_format", "sample_available"),
+        binding,
     )
 
 
@@ -317,7 +378,7 @@ def create_campaign(
 
 @router.get("/interests")
 def list_interests(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -333,7 +394,9 @@ def list_interests(
         .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
         .subquery()
     )
-    return _list_page(interests, cursor, limit, ("id", "campaign_id", "creator_id", "product_id"))
+    return _list_page(
+        interests, cursor, limit, ("id", "campaign_id", "creator_id", "product_id"), binding
+    )
 
 
 @router.post("/interests", status_code=201)
@@ -366,7 +429,7 @@ def create_interest(
 
 @router.get("/sample-requests")
 def list_sample_requests(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -377,6 +440,7 @@ def list_sample_requests(
             portal_sample_requests.c.interest_id,
             portal_sample_requests.c.quantity,
             portal_interests.c.campaign_id,
+            portal_interests.c.creator_id,
             portal_campaigns.c.product_id,
             portal_decisions.c.id.label("decision_id"),
         )
@@ -393,6 +457,7 @@ def list_sample_requests(
         cursor,
         limit,
         ("id", "interest_id", "quantity", "campaign_id", "product_id", "decision_id"),
+        binding,
     )
 
 
@@ -424,7 +489,7 @@ def create_sample_request(
 
 @router.get("/decisions")
 def list_decisions(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -437,6 +502,7 @@ def list_decisions(
             portal_decisions.c.reason,
             portal_sample_requests.c.interest_id,
             portal_interests.c.campaign_id,
+            portal_interests.c.creator_id,
             portal_campaigns.c.product_id,
         )
         .select_from(portal_decisions)
@@ -461,6 +527,7 @@ def list_decisions(
             "campaign_id",
             "product_id",
         ),
+        binding,
     )
 
 
@@ -509,7 +576,7 @@ def _video_link_context() -> Join:
 
 @router.get("/video-links")
 def list_video_links(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -521,6 +588,7 @@ def list_video_links(
             portal_video_links.c.video_url,
             portal_decisions.c.sample_request_id,
             portal_interests.c.campaign_id,
+            portal_interests.c.creator_id,
             portal_campaigns.c.product_id,
         )
         .select_from(_video_link_context())
@@ -531,6 +599,7 @@ def list_video_links(
         cursor,
         limit,
         ("id", "decision_id", "video_url", "sample_request_id", "campaign_id", "product_id"),
+        binding,
     )
 
 
@@ -570,7 +639,7 @@ def create_video_link(
 
 @router.get("/feedback-items")
 def list_feedback_items(
-    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    binding: PortalReader,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -582,6 +651,7 @@ def list_feedback_items(
             portal_feedback_items.c.note,
             portal_video_links.c.decision_id,
             portal_interests.c.campaign_id,
+            portal_interests.c.creator_id,
             portal_campaigns.c.product_id,
         )
         .select_from(
@@ -597,6 +667,7 @@ def list_feedback_items(
         cursor,
         limit,
         ("id", "video_link_id", "note", "decision_id", "campaign_id", "product_id"),
+        binding,
     )
 
 

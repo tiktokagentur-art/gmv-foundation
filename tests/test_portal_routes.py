@@ -98,7 +98,7 @@ def portal_client(migrated: str) -> Iterator[tuple]:
     reader = issue_credential(kind="service")
     writer = issue_credential(kind="service")
     other = issue_credential(kind="worker")
-    grant_scopes(engine, reader.identity_id, {"portal.read"})
+    grant_portal_read(engine, reader.identity_id)
     grant_scopes(engine, writer.identity_id, {"portal.write"})
     grant_scopes(engine, other.identity_id, {"portal.admin"})
     application = create_app()
@@ -145,6 +145,10 @@ def grant_scopes(engine, identity_id: uuid.UUID, scopes: set[str]) -> None:
                 text("INSERT INTO portal_workload_scopes (identity_id, scope) VALUES (:i, :s)"),
                 {"i": identity_id, "s": scope},
             )
+
+
+def grant_portal_read(engine, identity_id: uuid.UUID) -> None:
+    grant_scopes(engine, identity_id, {"portal.read"})
 
 
 def _seed(engine) -> dict[str, uuid.UUID]:
