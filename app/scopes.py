@@ -1,46 +1,49 @@
 """Server-side workload scopes for Portal routes.
 
-Grants are held in process memory and set by the issuer of a test or
-operational key. A live key without a grant has no Portal scopes.
-``portal.admin`` is not a stand-in for read or write.
+Scopes live in ``portal_workload_scopes``, one row per ``credentials.identity_id``
+and scope (ADR-0008, docs/IDENTITY_MODEL.md). An identity without a row has no
+scope and every Portal route answers 403. This module only reads. Nothing here,
+in a migration or in a seed grants a scope to a real key; an operator grants
+scopes out of band. ``portal.admin`` does not stand in for read or write.
 """
 
 from __future__ import annotations
 
-import threading
-from collections.abc import Iterable
+import logging
+import uuid
 from typing import Annotated
-from uuid import UUID
 
 from fastapi import Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.auth import require_workload_credential
+from app.config import database_url
 from app.credentials import WorkloadSubject
+from app.db import open_session, portal_workload_scopes
+
+logger = logging.getLogger(__name__)
 
 PORTAL_SCOPES = frozenset({"portal.read", "portal.write", "portal.admin"})
 
-_lock = threading.Lock()
-_grants: dict[UUID, frozenset[str]] = {}
 
-
-def grant_scopes(identity_id: UUID, scopes: Iterable[str]) -> None:
-    """Replace the Portal scopes of one identity. Unknown names are rejected."""
-    granted = frozenset(scopes)
-    unknown = granted - PORTAL_SCOPES
-    if unknown:
-        raise ValueError("unknown portal scope")
-    with _lock:
-        _grants[identity_id] = granted
-
-
-def clear_scopes() -> None:
-    with _lock:
-        _grants.clear()
-
-
-def scopes_for(identity_id: UUID) -> frozenset[str]:
-    with _lock:
-        return _grants.get(identity_id, frozenset())
+def scopes_for(identity_id: uuid.UUID) -> frozenset[str]:
+    """Return the granted Portal scopes. A store failure is a 500, never a grant."""
+    url = database_url()
+    if url is None:
+        raise HTTPException(status_code=500)
+    try:
+        with open_session(url) as session:
+            rows = session.execute(
+                select(portal_workload_scopes.c.scope).where(
+                    portal_workload_scopes.c.identity_id == identity_id
+                )
+            ).scalars()
+            return frozenset(rows) & PORTAL_SCOPES
+    except SQLAlchemyError as exc:
+        error_type = type(exc).__name__
+        logger.error("portal scope lookup failed", extra={"error_type": error_type})
+        raise HTTPException(status_code=500) from None
 
 
 def require_scope(scope: str):

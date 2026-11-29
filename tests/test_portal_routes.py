@@ -14,11 +14,10 @@ from sqlalchemy import create_engine, text
 from app.credentials import issue_credential, revoke_credential
 from app.logging_config import REQUEST_ID_PATTERN
 from app.main import create_app
-from app.portal import reset_idempotency
-from app.scopes import clear_scopes, grant_scopes
 
 _KEPT = "123e4567-e89b-12d3-a456-426614174000"
 FIKTIV_LEGAL = "platzhalter-bis-datenschutzpruefung"
+ACCESS_TABLES = ("portal_idempotency_keys", "portal_workload_scopes")
 PORTAL_TABLES = (
     "portal_feedback_items",
     "portal_video_links",
@@ -78,16 +77,15 @@ def migrated(database_url: str) -> str:
 
 @pytest.fixture
 def portal_client(migrated: str) -> Iterator[tuple]:
-    clear_scopes()
-    reset_idempotency()
     engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    _truncate(engine)
     ids = _seed(engine)
     reader = issue_credential(kind="service")
     writer = issue_credential(kind="service")
     other = issue_credential(kind="worker")
-    grant_scopes(reader.identity_id, {"portal.read"})
-    grant_scopes(writer.identity_id, {"portal.write"})
-    grant_scopes(other.identity_id, {"portal.admin"})
+    grant_scopes(engine, reader.identity_id, {"portal.read"})
+    grant_scopes(engine, writer.identity_id, {"portal.write"})
+    grant_scopes(engine, other.identity_id, {"portal.admin"})
     application = create_app()
     try:
         with TestClient(application) as client:
@@ -96,11 +94,28 @@ def portal_client(migrated: str) -> Iterator[tuple]:
         revoke_credential(reader.credential_id)
         revoke_credential(writer.credential_id)
         revoke_credential(other.credential_id)
-        with engine.begin() as connection:
-            connection.execute(text("TRUNCATE " + ", ".join(reversed(PORTAL_TABLES)) + " CASCADE"))
+        _truncate(engine)
         engine.dispose()
-        clear_scopes()
-        reset_idempotency()
+
+
+def _truncate(engine) -> None:
+    tables = (*ACCESS_TABLES, *PORTAL_TABLES)
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE " + ", ".join(tables) + " CASCADE"))
+
+
+def grant_scopes(engine, identity_id: uuid.UUID, scopes: set[str]) -> None:
+    """Test-only helper: grant scopes to a fictional test identity.
+
+    Production code only reads ``portal_workload_scopes``. No migration and no seed
+    grants anything, and this helper lives in tests/ on purpose.
+    """
+    with engine.begin() as connection:
+        for scope in sorted(scopes):
+            connection.execute(
+                text("INSERT INTO portal_workload_scopes (identity_id, scope) VALUES (:i, :s)"),
+                {"i": identity_id, "s": scope},
+            )
 
 
 def _seed(engine) -> dict[str, uuid.UUID]:
@@ -425,6 +440,155 @@ def test_idempotent_campaign_replay(portal_client) -> None:
         expect=None,
     )
     _assert_error(conflict, 409, "idempotency_conflict")
+
+
+def test_replay_survives_a_new_app_instance_via_database(portal_client, migrated: str) -> None:
+    client, _reader, writer, _other, ids = portal_client
+    key = str(uuid.uuid4())
+    body = {
+        "product_id": str(ids["product"]),
+        "video_format": "portrait",
+        "sample_available": True,
+    }
+    first = _post(client, writer.key, "/v1/portal/campaigns", body, idempotency=key)
+    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    try:
+        with engine.connect() as connection:
+            stored = connection.execute(
+                text(
+                    "SELECT request_hash, response_status, response_body "
+                    "FROM portal_idempotency_keys WHERE workload = :w AND key = :k"
+                ),
+                {"w": writer.identity_id, "k": key},
+            ).one()
+        assert len(stored.request_hash) == 64
+        assert stored.response_status == 201
+        assert stored.response_body == {"id": first}
+        with TestClient(create_app()) as fresh:
+            replay = _post(fresh, writer.key, "/v1/portal/campaigns", body, idempotency=key)
+            assert replay == first
+            changed = _post(
+                fresh,
+                writer.key,
+                "/v1/portal/campaigns",
+                {**body, "video_format": "square"},
+                idempotency=key,
+                expect=None,
+            )
+            _assert_error(changed, 409, "idempotency_conflict")
+        with engine.connect() as connection:
+            campaigns = connection.execute(text("SELECT count(*) FROM portal_campaigns")).scalar()
+            keys = connection.execute(
+                text("SELECT count(*) FROM portal_idempotency_keys WHERE key = :k"), {"k": key}
+            ).scalar()
+        assert campaigns == 1
+        assert keys == 1
+    finally:
+        engine.dispose()
+
+
+def test_idempotency_key_is_scoped_per_workload_and_operation(portal_client, migrated: str) -> None:
+    client, _reader, writer, _other, ids = portal_client
+    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    second = issue_credential(kind="service")
+    try:
+        grant_scopes(engine, second.identity_id, {"portal.write"})
+        key = str(uuid.uuid4())
+        body = {
+            "product_id": str(ids["product"]),
+            "video_format": "portrait",
+            "sample_available": True,
+        }
+        mine = _post(client, writer.key, "/v1/portal/campaigns", body, idempotency=key)
+        theirs = _post(client, second.key, "/v1/portal/campaigns", body, idempotency=key)
+        assert mine != theirs
+    finally:
+        revoke_credential(second.credential_id)
+        engine.dispose()
+
+
+def test_failed_write_is_not_stored_and_can_be_retried(portal_client, migrated: str) -> None:
+    client, _reader, writer, _other, _ids = portal_client
+    key = str(uuid.uuid4())
+    missing = {
+        "product_id": str(uuid.uuid4()),
+        "video_format": "portrait",
+        "sample_available": True,
+    }
+    response = _post(
+        client, writer.key, "/v1/portal/campaigns", missing, idempotency=key, expect=None
+    )
+    _assert_error(response, 404, "not_found")
+    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    try:
+        with engine.connect() as connection:
+            stored = connection.execute(
+                text("SELECT count(*) FROM portal_idempotency_keys WHERE key = :k"), {"k": key}
+            ).scalar()
+        assert stored == 0
+    finally:
+        engine.dispose()
+
+
+def test_workload_without_scopes_is_denied(portal_client) -> None:
+    client, _reader, _writer, _other, _ids = portal_client
+    bare = issue_credential(kind="worker")
+    try:
+        for path in READ_ROUTES:
+            _assert_error(client.get(path, headers=_bearer(bare.key)), 403, "forbidden")
+        for path in WRITE_ROUTES:
+            headers = _bearer(bare.key, {"Idempotency-Key": str(uuid.uuid4())})
+            response = client.post(path, headers=headers, json=WRITE_BODIES[path])
+            _assert_error(response, 403, "forbidden")
+    finally:
+        revoke_credential(bare.credential_id)
+
+
+def test_cursor_pagination_walks_all_pages(portal_client, migrated: str) -> None:
+    client, reader, _writer, _other, ids = portal_client
+    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    try:
+        with engine.begin() as connection:
+            for index in range(4):
+                connection.execute(
+                    text(
+                        "INSERT INTO portal_creators "
+                        "(id, role, label, region, data_source, legal_basis, status) "
+                        "VALUES (:id, 'creator', :label, :region, :data_source, :legal, 'fiktiv')"
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "label": f"Rolle Creator Test {index}",
+                        "region": "Fiktive Testregion Nord",
+                        "data_source": "Fiktives Pilotbeispiel",
+                        "legal": FIKTIV_LEGAL,
+                    },
+                )
+    finally:
+        engine.dispose()
+    path = "/v1/portal/creators"
+    first = client.get(path, params={"limit": 2}, headers=_bearer(reader.key)).json()
+    assert len(first["items"]) == 2
+    assert first["next_cursor"] == first["items"][-1]["id"]
+    second = client.get(
+        path, params={"limit": 2, "cursor": first["next_cursor"]}, headers=_bearer(reader.key)
+    ).json()
+    assert len(second["items"]) == 2
+    assert second["next_cursor"] == second["items"][-1]["id"]
+    third = client.get(
+        path, params={"limit": 2, "cursor": second["next_cursor"]}, headers=_bearer(reader.key)
+    ).json()
+    assert len(third["items"]) == 1
+    assert third["next_cursor"] is None
+    walked = [item["id"] for page in (first, second, third) for item in page["items"]]
+    assert len(set(walked)) == 5
+    assert walked == sorted(walked)
+    assert str(ids["creator"]) in walked
+    exact = client.get(path, params={"limit": 5}, headers=_bearer(reader.key)).json()
+    assert len(exact["items"]) == 5
+    assert exact["next_cursor"] is None
+    bad = client.get(path, params={"cursor": "kein-uuid"}, headers=_bearer(reader.key))
+    _assert_error(bad, 400, "validation_error")
 
 
 def test_health_and_ready_stay_public(portal_client, migrated: str) -> None:

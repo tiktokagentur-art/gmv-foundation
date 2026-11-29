@@ -1,17 +1,24 @@
-"""Portal HTTP routes under ``/v1/portal`` for fictional T3 data."""
+"""Portal HTTP routes under ``/v1/portal`` for fictional T3 data.
+
+Writes are idempotent per workload, operation and ``Idempotency-Key``. The stored
+response lives in ``portal_idempotency_keys`` and is written in the same
+transaction as the resource, so a replay after a restart or on another instance
+returns the same answer. Same key with another body is ``409 idempotency_conflict``.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import threading
 import uuid
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.config import database_url
 from app.credentials import WorkloadSubject
@@ -21,6 +28,7 @@ from app.db import (
     portal_creators,
     portal_decisions,
     portal_feedback_items,
+    portal_idempotency_keys,
     portal_interests,
     portal_products,
     portal_sample_requests,
@@ -33,23 +41,20 @@ from app.scopes import require_scope
 router = APIRouter(prefix="/v1/portal")
 
 _IDEMPOTENCY_MAX = 128
-_idem_lock = threading.Lock()
-_idempotency: dict[tuple[str, str, str], tuple[str, dict[str, str]]] = {}
-
-
-def reset_idempotency() -> None:
-    with _idem_lock:
-        _idempotency.clear()
 
 
 def _v1_error(code: ErrorCode, message: str) -> DomainContractError:
     return DomainContractError(code, message)
 
 
+def _internal() -> DomainContractError:
+    return _v1_error(ErrorCode.INTERNAL, "Interner Fehler.")
+
+
 def _database():
     url = database_url()
     if url is None:
-        raise _v1_error(ErrorCode.INTERNAL, "Interner Fehler.")
+        raise _internal()
     return url
 
 
@@ -64,56 +69,74 @@ def require_idempotency_key(
     return key
 
 
-def _fingerprint(payload: BaseModel) -> str:
-    body = json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+def _request_hash(operation: str, payload: BaseModel) -> str:
+    body = json.dumps(
+        {"operation": operation, "body": payload.model_dump(mode="json")},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
-def _recall_or_store(
+def _idempotent_create(
     *,
     subject: WorkloadSubject,
-    route: str,
+    operation: str,
     key: str,
     payload: BaseModel,
-    factory,
+    build: Callable[[Session], dict[str, str]],
 ) -> dict[str, str]:
-    digest = _fingerprint(payload)
-    slot = (str(subject.identity_id), route, key)
-    with _idem_lock:
-        existing = _idempotency.get(slot)
-        if existing is not None:
-            stored_digest, body = existing
-            if stored_digest != digest:
-                raise _v1_error(ErrorCode.IDEMPOTENCY_CONFLICT, "Zustandskonflikt.")
-            return body
-        body = factory()
-        _idempotency[slot] = (digest, body)
-        return body
+    """Run ``build`` once per key. A replay returns the stored response.
 
-
-def _row(table, **filters) -> dict[str, Any] | None:
-    url = _database()
+    An advisory transaction lock serializes concurrent requests with the same key.
+    Failures are not stored, so the caller may retry after fixing the cause.
+    """
+    digest = _request_hash(operation, payload)
+    lock_name = f"{subject.identity_id}|{operation}|{key}"
     try:
-        with open_session(url) as session:
-            stmt = select(table)
-            for column, value in filters.items():
-                stmt = stmt.where(getattr(table.c, column) == value)
-            found = session.execute(stmt).mappings().one_or_none()
-    except SQLAlchemyError as exc:
-        raise _v1_error(ErrorCode.INTERNAL, "Interner Fehler.") from exc
-    return dict(found) if found is not None else None
-
-
-def _insert(table, values: dict[str, Any]) -> None:
-    url = _database()
-    try:
-        with open_session(url) as session:
-            session.execute(insert(table).values(**values))
+        with open_session(_database()) as session:
+            session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"),
+                {"name": lock_name},
+            )
+            stored = session.execute(
+                select(
+                    portal_idempotency_keys.c.request_hash,
+                    portal_idempotency_keys.c.response_body,
+                ).where(
+                    portal_idempotency_keys.c.workload == subject.identity_id,
+                    portal_idempotency_keys.c.operation == operation,
+                    portal_idempotency_keys.c.key == key,
+                )
+            ).one_or_none()
+            if stored is not None:
+                if stored.request_hash != digest:
+                    raise _v1_error(ErrorCode.IDEMPOTENCY_CONFLICT, "Zustandskonflikt.")
+                return dict(stored.response_body)
+            body = build(session)
+            session.execute(
+                insert(portal_idempotency_keys).values(
+                    id=uuid.uuid4(),
+                    workload=subject.identity_id,
+                    operation=operation,
+                    key=key,
+                    request_hash=digest,
+                    response_status=201,
+                    response_body=body,
+                )
+            )
             session.commit()
+            return body
+    except DomainContractError:
+        raise
     except IntegrityError as exc:
         raise _v1_error(ErrorCode.INVALID_STATE, "Zustandskonflikt.") from exc
     except SQLAlchemyError as exc:
-        raise _v1_error(ErrorCode.INTERNAL, "Interner Fehler.") from exc
+        raise _internal() from exc
+
+
+def _exists(session: Session, table, row_id: uuid.UUID) -> bool:
+    return session.execute(select(table.c.id).where(table.c.id == row_id)).first() is not None
 
 
 def _list_page(table, cursor: str | None, limit: int, columns: tuple[str, ...]) -> dict[str, Any]:
@@ -123,16 +146,15 @@ def _list_page(table, cursor: str | None, limit: int, columns: tuple[str, ...]) 
             after = uuid.UUID(cursor)
         except ValueError as exc:
             raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.") from exc
-    url = _database()
     try:
-        with open_session(url) as session:
+        with open_session(_database()) as session:
             stmt = select(table).order_by(table.c.id)
             if after is not None:
                 stmt = stmt.where(table.c.id > after)
             stmt = stmt.limit(limit + 1)
             rows = [dict(row) for row in session.execute(stmt).mappings().all()]
     except SQLAlchemyError as exc:
-        raise _v1_error(ErrorCode.INTERNAL, "Interner Fehler.") from exc
+        raise _internal() from exc
     next_cursor = None
     if len(rows) > limit:
         rows = rows[:limit]
@@ -257,23 +279,26 @@ def create_campaign(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def factory() -> dict[str, str]:
-        if _row(portal_products, id=payload.product_id) is None:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_products, payload.product_id):
             raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
-        _insert(
-            portal_campaigns,
-            {
-                "id": created,
-                "product_id": payload.product_id,
-                "video_format": payload.video_format,
-                "sample_available": payload.sample_available,
-            },
+        session.execute(
+            insert(portal_campaigns).values(
+                id=created,
+                product_id=payload.product_id,
+                video_format=payload.video_format,
+                sample_available=payload.sample_available,
+            )
         )
         return {"id": str(created)}
 
-    return _recall_or_store(
-        subject=subject, route="campaigns", key=idempotency_key, payload=payload, factory=factory
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/campaigns",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
     )
 
 
@@ -283,24 +308,25 @@ def create_interest(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def factory() -> dict[str, str]:
-        if _row(portal_campaigns, id=payload.campaign_id) is None:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_campaigns, payload.campaign_id):
             raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
-        if _row(portal_creators, id=payload.creator_id) is None:
+        if not _exists(session, portal_creators, payload.creator_id):
             raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
-        _insert(
-            portal_interests,
-            {
-                "id": created,
-                "campaign_id": payload.campaign_id,
-                "creator_id": payload.creator_id,
-            },
+        session.execute(
+            insert(portal_interests).values(
+                id=created, campaign_id=payload.campaign_id, creator_id=payload.creator_id
+            )
         )
         return {"id": str(created)}
 
-    return _recall_or_store(
-        subject=subject, route="interests", key=idempotency_key, payload=payload, factory=factory
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/interests",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
     )
 
 
@@ -310,26 +336,23 @@ def create_sample_request(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def factory() -> dict[str, str]:
-        if _row(portal_interests, id=payload.interest_id) is None:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_interests, payload.interest_id):
             raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
-        _insert(
-            portal_sample_requests,
-            {
-                "id": created,
-                "interest_id": payload.interest_id,
-                "quantity": payload.quantity,
-            },
+        session.execute(
+            insert(portal_sample_requests).values(
+                id=created, interest_id=payload.interest_id, quantity=payload.quantity
+            )
         )
         return {"id": str(created)}
 
-    return _recall_or_store(
+    return _idempotent_create(
         subject=subject,
-        route="sample-requests",
+        operation="POST /v1/portal/sample-requests",
         key=idempotency_key,
         payload=payload,
-        factory=factory,
+        build=build,
     )
 
 
@@ -339,23 +362,26 @@ def create_decision(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def factory() -> dict[str, str]:
-        if _row(portal_sample_requests, id=payload.sample_request_id) is None:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_sample_requests, payload.sample_request_id):
             raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
-        _insert(
-            portal_decisions,
-            {
-                "id": created,
-                "sample_request_id": payload.sample_request_id,
-                "outcome": payload.outcome,
-                "reason": payload.reason,
-            },
+        session.execute(
+            insert(portal_decisions).values(
+                id=created,
+                sample_request_id=payload.sample_request_id,
+                outcome=payload.outcome,
+                reason=payload.reason,
+            )
         )
         return {"id": str(created)}
 
-    return _recall_or_store(
-        subject=subject, route="decisions", key=idempotency_key, payload=payload, factory=factory
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/decisions",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
     )
 
 
@@ -365,26 +391,31 @@ def create_video_link(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def factory() -> dict[str, str]:
-        decision = _row(portal_decisions, id=payload.decision_id)
-        if decision is None:
+    def build(session: Session) -> dict[str, str]:
+        outcome = session.execute(
+            select(portal_decisions.c.outcome).where(portal_decisions.c.id == payload.decision_id)
+        ).scalar_one_or_none()
+        if outcome is None:
             raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
-        if decision["outcome"] != "approved":
+        if outcome != "approved":
             raise _v1_error(ErrorCode.INVALID_STATE, "Zustandskonflikt.")
         created = uuid.uuid4()
-        _insert(
-            portal_video_links,
-            {
-                "id": created,
-                "decision_id": payload.decision_id,
-                "decision_outcome": "approved",
-                "video_url": str(payload.video_url),
-            },
+        session.execute(
+            insert(portal_video_links).values(
+                id=created,
+                decision_id=payload.decision_id,
+                decision_outcome="approved",
+                video_url=str(payload.video_url),
+            )
         )
         return {"id": str(created)}
 
-    return _recall_or_store(
-        subject=subject, route="video-links", key=idempotency_key, payload=payload, factory=factory
+    return _idempotent_create(
+        subject=subject,
+        operation="POST /v1/portal/video-links",
+        key=idempotency_key,
+        payload=payload,
+        build=build,
     )
 
 
@@ -394,20 +425,21 @@ def create_feedback(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def factory() -> dict[str, str]:
-        if _row(portal_video_links, id=payload.video_link_id) is None:
+    def build(session: Session) -> dict[str, str]:
+        if not _exists(session, portal_video_links, payload.video_link_id):
             raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
-        _insert(
-            portal_feedback_items,
-            {"id": created, "video_link_id": payload.video_link_id, "note": payload.note},
+        session.execute(
+            insert(portal_feedback_items).values(
+                id=created, video_link_id=payload.video_link_id, note=payload.note
+            )
         )
         return {"id": str(created)}
 
-    return _recall_or_store(
+    return _idempotent_create(
         subject=subject,
-        route="feedback-items",
+        operation="POST /v1/portal/feedback-items",
         key=idempotency_key,
         payload=payload,
-        factory=factory,
+        build=build,
     )
