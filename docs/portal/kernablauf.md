@@ -2,6 +2,10 @@
 
 Der erste Pilot ist ein Händler-Pilot: Im Mittelpunkt steht die Händlerrolle, Creator kommen nur so weit vor, wie der Kernablauf es braucht. Sobald das Portal in Staging verfügbar ist, wird der Ablauf einmal mit zwei getrennten fiktiven Konten durchgespielt. Das Händlerkonto arbeitet im Shop-Portal, das Creator-Konto im Creator-Portal. Beim Kontowechsel prüfen, dass jedes Konto Zugriff auf den eigenen Arbeitsbereich hat und der andere Arbeitsbereich gesperrt ist.
 
+GH-148 prüft den API-Kernablauf lokal mit getrennten fiktiven Händler- und
+Creator-Workloads sowie HTTP 401 bei fehlendem Key und HTTP 403 bei fehlendem
+Scope. Der Staging-Nachweis folgt nach dem Merge in [#182](https://github.com/tiktokagentur-art/gmv-foundation/issues/182).
+
 ## Abnahme in Staging
 
 1. **Kampagne (`kampagne`).** Im Shop-Portal legt die Händlerrolle eine Kampagne für ein fiktives Produkt an. Sie hält Produkt, gewünschtes Videoformat und die Verfügbarkeit eines Musters fest und gibt die Kampagne zur Anzeige im Creator-Portal frei.

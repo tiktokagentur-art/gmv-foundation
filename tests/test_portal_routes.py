@@ -11,7 +11,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from app.credentials import issue_credential, revoke_credential
+from app.credentials import IssuedCredential, issue_credential, revoke_credential
 from app.logging_config import REQUEST_ID_PATTERN
 from app.main import create_app
 
@@ -95,6 +95,20 @@ def portal_client(migrated: str) -> Iterator[tuple]:
         revoke_credential(writer.credential_id)
         revoke_credential(other.credential_id)
         _truncate(engine)
+        engine.dispose()
+
+
+@pytest.fixture
+def second_writer(portal_client, migrated: str) -> Iterator[IssuedCredential]:
+    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    try:
+        credential = issue_credential(kind="service")
+        try:
+            grant_scopes(engine, credential.identity_id, {"portal.write"})
+            yield credential
+        finally:
+            revoke_credential(credential.credential_id)
+    finally:
         engine.dispose()
 
 
@@ -183,11 +197,20 @@ def _assert_error(response, status: int, code: str) -> None:
     assert "gmv_wk_" not in response.text
 
 
-@pytest.mark.parametrize("path", READ_ROUTES)
-def test_read_routes_require_key_and_scope(portal_client, path: str) -> None:
-    client, reader, writer, other, _ids = portal_client
-    missing = client.get(path, headers={"X-Request-ID": _KEPT})
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("GET", path) for path in READ_ROUTES] + [("POST", path) for path in WRITE_ROUTES],
+)
+def test_portal_routes_require_key(method: str, path: str) -> None:
+    headers = {"X-Request-ID": _KEPT, "Idempotency-Key": str(uuid.uuid4())}
+    with TestClient(create_app()) as client:
+        missing = client.request(method, path, headers=headers, json=WRITE_BODIES.get(path))
     _assert_error(missing, 401, "unauthorized")
+
+
+@pytest.mark.parametrize("path", READ_ROUTES)
+def test_read_routes_require_scope(portal_client, path: str) -> None:
+    client, reader, writer, other, _ids = portal_client
     forbidden_write = client.get(path, headers=_bearer(writer.key))
     _assert_error(forbidden_write, 403, "forbidden")
     forbidden_admin = client.get(path, headers=_bearer(other.key))
@@ -200,12 +223,10 @@ def test_read_routes_require_key_and_scope(portal_client, path: str) -> None:
 
 
 @pytest.mark.parametrize("path", WRITE_ROUTES)
-def test_write_routes_require_key_and_scope(portal_client, path: str) -> None:
+def test_write_routes_require_scope(portal_client, path: str) -> None:
     client, reader, writer, other, _ids = portal_client
     body = WRITE_BODIES[path]
     headers = {"X-Request-ID": _KEPT, "Idempotency-Key": str(uuid.uuid4())}
-    missing = client.post(path, headers=headers, json=body)
-    _assert_error(missing, 401, "unauthorized")
     forbidden_read = client.post(path, headers={**_bearer(reader.key), **headers}, json=body)
     _assert_error(forbidden_read, 403, "forbidden")
     forbidden_admin = client.post(path, headers={**_bearer(other.key), **headers}, json=body)
@@ -244,11 +265,13 @@ def test_catalog_lists_fictional_entries(portal_client) -> None:
     }
 
 
-def test_fictional_core_flow_and_state_conflicts(portal_client) -> None:
-    client, _reader, writer, _other, ids = portal_client
+def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -> None:
+    client, _reader, seller, _other, ids = portal_client
+    creator = second_writer
+    assert seller.identity_id != creator.identity_id
     campaign = _post(
         client,
-        writer.key,
+        seller.key,
         "/v1/portal/campaigns",
         {
             "product_id": str(ids["product"]),
@@ -258,7 +281,7 @@ def test_fictional_core_flow_and_state_conflicts(portal_client) -> None:
     )
     missing_product = _post(
         client,
-        writer.key,
+        seller.key,
         "/v1/portal/campaigns",
         {
             "product_id": str(uuid.uuid4()),
@@ -270,19 +293,19 @@ def test_fictional_core_flow_and_state_conflicts(portal_client) -> None:
     _assert_error(missing_product, 404, "not_found")
     interest = _post(
         client,
-        writer.key,
+        creator.key,
         "/v1/portal/interests",
         {"campaign_id": campaign, "creator_id": str(ids["creator"])},
     )
     request = _post(
         client,
-        writer.key,
+        creator.key,
         "/v1/portal/sample-requests",
         {"interest_id": interest, "quantity": 1},
     )
     decision = _post(
         client,
-        writer.key,
+        seller.key,
         "/v1/portal/decisions",
         {
             "sample_request_id": request,
@@ -292,7 +315,7 @@ def test_fictional_core_flow_and_state_conflicts(portal_client) -> None:
     )
     again = _post(
         client,
-        writer.key,
+        seller.key,
         "/v1/portal/decisions",
         {
             "sample_request_id": request,
@@ -304,7 +327,7 @@ def test_fictional_core_flow_and_state_conflicts(portal_client) -> None:
     _assert_error(again, 409, "invalid_state")
     link = _post(
         client,
-        writer.key,
+        creator.key,
         "/v1/portal/video-links",
         {
             "decision_id": decision,
@@ -313,7 +336,7 @@ def test_fictional_core_flow_and_state_conflicts(portal_client) -> None:
     )
     _post(
         client,
-        writer.key,
+        seller.key,
         "/v1/portal/feedback-items",
         {"video_link_id": link, "note": "Fiktives Feedback zur Darstellung im Hochformat."},
     )
@@ -487,24 +510,17 @@ def test_replay_survives_a_new_app_instance_via_database(portal_client, migrated
         engine.dispose()
 
 
-def test_idempotency_key_is_scoped_per_workload_and_operation(portal_client, migrated: str) -> None:
+def test_idempotency_key_is_scoped_per_workload_and_operation(portal_client, second_writer) -> None:
     client, _reader, writer, _other, ids = portal_client
-    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
-    second = issue_credential(kind="service")
-    try:
-        grant_scopes(engine, second.identity_id, {"portal.write"})
-        key = str(uuid.uuid4())
-        body = {
-            "product_id": str(ids["product"]),
-            "video_format": "portrait",
-            "sample_available": True,
-        }
-        mine = _post(client, writer.key, "/v1/portal/campaigns", body, idempotency=key)
-        theirs = _post(client, second.key, "/v1/portal/campaigns", body, idempotency=key)
-        assert mine != theirs
-    finally:
-        revoke_credential(second.credential_id)
-        engine.dispose()
+    key = str(uuid.uuid4())
+    body = {
+        "product_id": str(ids["product"]),
+        "video_format": "portrait",
+        "sample_available": True,
+    }
+    mine = _post(client, writer.key, "/v1/portal/campaigns", body, idempotency=key)
+    theirs = _post(client, second_writer.key, "/v1/portal/campaigns", body, idempotency=key)
+    assert mine != theirs
 
 
 def test_failed_write_is_not_stored_and_can_be_retried(portal_client, migrated: str) -> None:
