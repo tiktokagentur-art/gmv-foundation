@@ -19,7 +19,7 @@ Prüfung des Vorschlags erlaubt, nimmt den Vorschlag nicht an.
 | [0006](0006-backup-retention-rpo-rto.md) | Backup-Aufbewahrung, RPO, RTO | Proposed |
 | [0007](0007-secret-management.md) | Secret-Verwaltung, Rotation, Break-glass | Proposed |
 | [0008](0008-auth-standard.md) | Authentisierungsstandard | Accepted |
-| [0009](0009-migration-compatibility.md) | API- und Datenbankmigration, Kompatibilität | Proposed |
+| [0009](0009-migration-compatibility.md) | API- und Datenbankmigration, Kompatibilität | Accepted |
 | [0010](0010-slo-alerting-incident.md) | SLOs, Alarmierung, Incident-Prozess | Proposed |
 | [0011](0011-release-rollback-authority.md) | Release- und Rollback-Autorität | Proposed |
 | [0012](0012-hosting-region-usa.md) | Hosting-Region USA (Railway sfo) | Accepted |
@@ -37,9 +37,8 @@ Default. Jede Zeile verweist auf das ADR, das die Frage festhält.
 | Dienstlimits, autoritativer Zustand je Umgebung, Identitäten je Umgebung | [0005](0005-railway-environments.md) (Umgebungsbestand entschieden) |
 | Backup-Aufbewahrung, RPO, RTO | [0006](0006-backup-retention-rpo-rto.md) |
 | Secret-Provider, Rotation, Break-glass | [0007](0007-secret-management.md) |
-| Strategie für API- und Datenbankmigration und Kompatibilität | [0009](0009-migration-compatibility.md) |
 | SLOs, Alarmierung, Incident-Prozess | [0010](0010-slo-alerting-incident.md) |
-| Autorität für Produktionsrelease und Rollback | [0011](0011-release-rollback-authority.md) |
+| Rolle für Migrationsausführung, Produktionsrelease und Rollback | [0011](0011-release-rollback-authority.md) |
 
 Python / FastAPI ([0002](0002-python-fastapi.md)) ist Accepted
 (CEO-Entscheidung vom 09.11.2026).
