@@ -192,7 +192,7 @@ class InterestCreate(BaseModel):
 class SampleRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     interest_id: uuid.UUID
-    quantity: int = Field(..., ge=1)
+    quantity: int = Field(..., ge=1, le=2147483647)
 
 
 class DecisionCreate(BaseModel):

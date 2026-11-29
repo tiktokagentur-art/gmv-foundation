@@ -530,6 +530,18 @@ def test_failed_write_is_not_stored_and_can_be_retried(portal_client, migrated: 
         engine.dispose()
 
 
+def test_sample_quantity_beyond_integer_range_is_validation_error(portal_client) -> None:
+    client, _reader, writer, _other, _ids = portal_client
+    path = "/v1/portal/sample-requests"
+    for quantity in (2147483648, 10**20):
+        response = client.post(
+            path,
+            headers=_bearer(writer.key, {"Idempotency-Key": str(uuid.uuid4())}),
+            json={"interest_id": str(uuid.uuid4()), "quantity": quantity},
+        )
+        _assert_error(response, 400, "validation_error")
+
+
 def test_workload_without_scopes_is_denied(portal_client) -> None:
     client, _reader, _writer, _other, _ids = portal_client
     bare = issue_credential(kind="worker")
