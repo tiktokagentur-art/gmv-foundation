@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.main import create_app
+from app.main import PORTAL_CSP, create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -86,3 +86,24 @@ def test_web_tree_has_no_external_or_secret_files() -> None:
         lower = text.lower()
         for word in ("gmv_wk_", "password", "secret", "api_key"):
             assert word not in lower
+
+
+def test_portal_responses_set_isolation_headers() -> None:
+    with TestClient(create_app()) as client:
+        pages = [
+            client.get("/portal/", headers={"X-Request-ID": _KEPT}),
+            client.get("/portal/creators/", headers={"X-Request-ID": _KEPT}),
+            client.get("/portal/styles.css", headers={"X-Request-ID": _KEPT}),
+        ]
+        health = client.get("/health")
+        api = client.get("/v1/portal/creators", headers={"X-Request-ID": _KEPT})
+    for response in pages:
+        assert response.status_code == 200
+        assert response.headers["content-security-policy"] == PORTAL_CSP
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+    assert "content-security-policy" not in health.headers
+    assert "x-frame-options" not in health.headers
+    assert "content-security-policy" not in api.headers
+    assert "x-frame-options" not in api.headers
