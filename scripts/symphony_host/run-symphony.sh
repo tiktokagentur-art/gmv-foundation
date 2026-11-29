@@ -38,7 +38,7 @@
 #    beim Verlassen des Skripts (EXIT, auch bei fehlendem Verdict) und nach dem regulären
 #    Ende wird die Gruppe samt aller Nachkommen mit TERM beendet, nach einer Frist
 #    (GMV_KILL_GRACE, Standard 40 s, höchstens 120 s) mit KILL, aber ohne Gruppen-KILL und ohne den
-#    Token-Helfer: Der darf nach dem Ende seines Kindes das Token widerrufen (höchstens 30 s), erst
+#    Token-Helfer: Der darf nach dem Ende seines Kindes das Token widerrufen (höchstens 75 s, über der Worst-Case-Dauer von revoke()), erst
 #    dann wird auch er beendet. Prozesse werden über PID plus Startzeit identifiziert, eine
 #    wiederverwendete PID wird nie signalisiert. Danach wird verifiziert, dass
 #    nichts übrig ist; blieb etwas übrig, gilt der Ausgang als unklar (rc=13, symphony-stop).
@@ -173,7 +173,7 @@ signal_entries() {  # Signal NAME, Einträge...
 #    nicht per Gruppen-KILL. Der Helfer beendet sich selbst, sobald sein Kind weg ist und das
 #    Token widerrufen ist; darauf wartet der Wrapper höchstens REVOKE_GRACE Sekunden.
 # 3. Erst danach KILL für den Helfer. Rückgabe 0 = nichts mehr übrig.
-REVOKE_GRACE=30
+REVOKE_GRACE=75
 kill_run_tree() {
   [ -n "$CHILD" ] || return 0
   run_tree_alive || { wait "$CHILD" 2>/dev/null || true; return 0; }

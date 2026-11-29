@@ -539,6 +539,22 @@ class WrapperFlowTests(unittest.TestCase):
         self._assert_gone(gc)
         self._assert_fail_closed("90")
 
+    def test_revoke_grace_covers_worst_case_of_revoke(self) -> None:
+        """Bugbot #173: Wartefrist für den Widerruf >= Versuche x HTTP-Timeout + Pausen."""
+        import inspect
+
+        import symphony_app_token as tok
+
+        attempts = inspect.signature(tok.revoke).parameters["attempts"].default
+        src = (ROOT / "scripts" / "symphony_app_token.py").read_text(encoding="utf-8")
+        timeout = int(re.search(r"urlopen\(req, timeout=(\d+)\)", src).group(1))  # type: ignore[union-attr]
+        pauses = sum(2 * (i + 1) for i in range(attempts - 1))
+        worst = attempts * timeout + pauses
+        grace = int(re.search(r"^REVOKE_GRACE=(\d+)$",
+                              (HOST / "run-symphony.sh").read_text(encoding="utf-8"),
+                              re.M).group(1))  # type: ignore[union-attr]
+        self.assertGreaterEqual(grace, worst)
+
     def test_kill_round_has_no_group_kill(self) -> None:
         code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
         self.assertNotIn("kill -KILL -- ", code)
