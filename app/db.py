@@ -1,8 +1,4 @@
-"""Database connectivity and the infrastructure schema marker.
-
-schema_meta is not a domain model. Workload credentials live in
-``app.credentials``. Domain tables belong to a later package.
-"""
+"""Database connectivity, the schema marker and Portal table definitions."""
 
 from __future__ import annotations
 
@@ -12,7 +8,23 @@ from contextlib import contextmanager
 from datetime import datetime
 
 from pydantic import SecretStr
-from sqlalchemy import DateTime, String, create_engine, func, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    String,
+    Table,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    create_engine,
+    func,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import NullPool
 
@@ -36,6 +48,96 @@ class SchemaMeta(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+
+def _portal_table(resource: str, *items) -> Table:
+    return Table(f"portal_{resource}", Base.metadata, Column("id", Uuid, primary_key=True), *items)
+
+
+def _portal_directory(resource: str, role: str) -> Table:
+    return _portal_table(
+        resource,
+        Column("role", String, nullable=False),
+        Column("label", Text, nullable=False),
+        Column("region", Text, nullable=False),
+        Column("data_source", Text, nullable=False),
+        Column("legal_basis", String, nullable=False),
+        Column("status", String, nullable=False),
+        CheckConstraint(f"role = '{role}'", name=f"portal_{resource}_role_check"),
+        CheckConstraint(
+            "label <> '' AND region <> '' AND data_source <> ''",
+            name=f"portal_{resource}_directory_text_check",
+        ),
+        CheckConstraint(
+            "legal_basis = 'platzhalter-bis-datenschutzpruefung' AND status = 'fiktiv'",
+            name=f"portal_{resource}_pilot_check",
+        ),
+    )
+
+
+portal_creators = _portal_directory("creators", "creator")
+portal_sellers = _portal_directory("sellers", "seller")
+portal_products = _portal_table(
+    "products",
+    Column("seller_id", Uuid, ForeignKey("portal_sellers.id"), nullable=False),
+    Column("label", Text, nullable=False),
+    CheckConstraint("label <> ''", name="portal_products_label_check"),
+)
+portal_campaigns = _portal_table(
+    "campaigns",
+    Column("product_id", Uuid, ForeignKey("portal_products.id"), nullable=False),
+    Column("video_format", String, nullable=False),
+    Column("sample_available", Boolean, nullable=False),
+    CheckConstraint(
+        "video_format IN ('portrait', 'landscape', 'square')", name="portal_campaigns_format_check"
+    ),
+)
+portal_interests = _portal_table(
+    "interests",
+    Column("campaign_id", Uuid, ForeignKey("portal_campaigns.id"), nullable=False),
+    Column("creator_id", Uuid, ForeignKey("portal_creators.id"), nullable=False),
+)
+portal_sample_requests = _portal_table(
+    "sample_requests",
+    Column("interest_id", Uuid, ForeignKey("portal_interests.id"), nullable=False),
+    Column("quantity", Integer, nullable=False),
+    CheckConstraint("quantity >= 1", name="portal_sample_requests_quantity_check"),
+)
+portal_decisions = _portal_table(
+    "decisions",
+    Column("sample_request_id", Uuid, ForeignKey("portal_sample_requests.id"), nullable=False),
+    Column("outcome", String, nullable=False),
+    Column("reason", Text, nullable=False),
+    UniqueConstraint(
+        "sample_request_id",
+        name="portal_decisions_sample_request_id_key",
+    ),
+    UniqueConstraint("id", "outcome", name="portal_decisions_id_outcome_key"),
+    CheckConstraint("outcome IN ('approved', 'rejected')", name="portal_decisions_outcome_check"),
+    CheckConstraint("reason <> ''", name="portal_decisions_reason_check"),
+)
+portal_video_links = _portal_table(
+    "video_links",
+    Column("decision_id", Uuid, nullable=False),
+    Column("decision_outcome", String, nullable=False, server_default="approved"),
+    Column("video_url", Text, nullable=False),
+    ForeignKeyConstraint(
+        ["decision_id", "decision_outcome"],
+        ["portal_decisions.id", "portal_decisions.outcome"],
+        name="portal_video_links_decision_fk",
+    ),
+    CheckConstraint("decision_outcome = 'approved'", name="portal_video_links_outcome_check"),
+    CheckConstraint(
+        "video_url LIKE 'https://example.invalid/%'",
+        name="portal_video_links_url_check",
+    ),
+)
+portal_feedback_items = _portal_table(
+    "feedback_items",
+    Column("video_link_id", Uuid, ForeignKey("portal_video_links.id"), nullable=False),
+    Column("note", Text, nullable=False),
+    CheckConstraint("note <> ''", name="portal_feedback_items_note_check"),
+)
 
 
 @contextmanager
