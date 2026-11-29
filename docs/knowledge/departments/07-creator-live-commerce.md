@@ -1,13 +1,13 @@
-# Abteilungszentrale Sales & Partnerships
+# Abteilungszentrale Creator & Live Commerce
 
-Abteilungs-ID `DEP-03`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-07`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-03
-title: "Abteilungszentrale Sales & Partnerships"
+id: KNW-DEP-07
+title: "Abteilungszentrale Creator & Live Commerce"
 area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"

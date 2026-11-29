@@ -1,6 +1,6 @@
 # Abteilungszentrale [PLATZHALTER: Abteilungsname]
 
-Vorlage für alle zwölf Abteilungszentralen (#82). Jeder Abschnitt ist
+Vorlage für alle 14 Abteilungszentralen (#82). Jeder Abschnitt ist
 Pflicht. Ein nicht belegter Wert bleibt `[PLATZHALTER: …]` oder `UNKNOWN`
 und zählt in der Abnahme nicht als erfüllt. Keine Fakten ohne Quelle.
 

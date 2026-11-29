@@ -1,12 +1,12 @@
 # Abteilungszentrale Legal & Compliance
 
-Abteilungs-ID `DEP-08`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-11`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-08
+id: KNW-DEP-11
 title: "Abteilungszentrale Legal & Compliance"
 area: departments
 doc_type: department

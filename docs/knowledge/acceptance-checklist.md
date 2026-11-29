@@ -13,6 +13,9 @@ dieser Checkliste, keine grüne Prüfung und kein Agent ersetzt dieses Go.
 Bis dahin wird in Notion nichts geändert, verschoben, archiviert oder
 gelöscht.
 
+Die Zahl 14 bei Abteilungen ersetzt die veraltete Zwölf aus #82 und #85.
+Die zwölf früheren Notion-CEO-Beschlüsse (A2) sind davon nicht betroffen.
+
 `UNKNOWN` zählt nicht als bestanden. `VERIFIED_DOCUMENTED` nur nach echter
 Ausführung und Readback.
 
@@ -21,7 +24,7 @@ Ausführung und Readback.
 | Tor | Issue | Inhalt | Verantwortlich | Stand |
 | --- | --- | --- | --- | --- |
 | E1 | #81 | Inventur, nur lesend, mit Zugriffsgrenzen und Befundliste | Technik (Codex-Lauf), Prüfung unabhängig | **blockiert**: wartet auf gültigen Lesezugang (Token) des CEO |
-| E2 | #82 | Zielstruktur, zwölf Abteilungsvorlagen | Steuerung Notion-Exit | Entwurf liegt vor, Fachabnahmen offen |
+| E2 | #82 | Zielstruktur, 14 Abteilungsvorlagen | Steuerung Notion-Exit | Entwurf liegt vor, Fachabnahmen offen |
 | E3 | #83 | Umzugsplan: ID-Mapping, verschlüsseltes Backup mit Manifest, Rückweg | Technik, Prüfung unabhängig | in Arbeit |
 | E4 | #84 | Übergangsdesign Qualitätsautomation, Qualitätsprüfung nach Umzug | Steuerung, Prüfung unabhängig | Entwurf liegt vor |
 | E5 | – | Private Zielablage (Knowledge-Repository, Register, Objektspeicher) gesondert freigegeben | CEO | offen |
@@ -34,7 +37,7 @@ Ohne E1 und E3 ist keine der folgenden Prüfungen bestehbar.
 | --- | --- | --- | --- | --- |
 | A1 | OS-Entscheidungen OS-D001 bis OS-D010 auf Anforderungen, Tests und Evidence rückverfolgbar | 10/10 | [PLATZHALTER] | UNKNOWN |
 | A2 | Zwölf frühere Notion-CEO-Beschlüsse als historischer Nachweis erhalten | 12/12 | [PLATZHALTER] | UNKNOWN |
-| A3 | Abteilungszentralen nach Vorlage geprüft, Pflichtmetadaten und Links gültig | 12/12 | [PLATZHALTER] | UNKNOWN |
+| A3 | Abteilungszentralen nach Vorlage geprüft, Pflichtmetadaten und Links gültig | 14/14 | [PLATZHALTER] | UNKNOWN |
 | A4 | Inventarisierte Pflichtquellen klassifiziert und abgeglichen (im dokumentierten Zugriffsscope) | 100 % | [PLATZHALTER] | UNKNOWN |
 | A5 | Owner für aktive Stammdokumente | 100 % | [PLATZHALTER] | UNKNOWN |
 | A6 | Gültige Pflichtlinks | 100 % | [PLATZHALTER] | UNKNOWN |
@@ -45,7 +48,7 @@ Ohne E1 und E3 ist keine der folgenden Prüfungen bestehbar.
 | A11 | Qualitätsprüfung nach Umzug (siehe [post-migration-quality-check.md](post-migration-quality-check.md)) | PASS | [PLATZHALTER] | UNKNOWN |
 | A12 | Prüf- und Berichtsläufe (stündlich, täglicher Brief, wöchentliche KPIs) gegen echte Run-Evidence | nachgewiesen | [PLATZHALTER] | UNKNOWN |
 | A13 | Unabhängige Prüfung der Matrix | abgezeichnet | [PLATZHALTER] | UNKNOWN |
-| A14 | Fachabnahmen der Abteilungsleitungen | 12/12 | [PLATZHALTER] | UNKNOWN |
+| A14 | Fachabnahmen der Abteilungsleitungen | 14/14 | [PLATZHALTER] | UNKNOWN |
 | A15 | RACI, Onboarding, Betriebs- und Rollback-Dokumentation | vorhanden | [PLATZHALTER] | UNKNOWN |
 
 ## 3. Testbetrieb (Schattenbetrieb)
@@ -87,7 +90,7 @@ Voraussetzung: A1 bis A11 bestanden, Freigabe des Testbetriebs dokumentiert.
 | Chief of Staff | Gesamtkoordination, Archivfreigaben |
 | Steuerung Notion-Exit | Checklisten führen, Abteilungen zusammenhalten |
 | Technik | Inventur-, Mapping- und Migrationsläufe |
-| Unabhängige Prüfung | Readback, Abzeichnung der Matrix |
+| Unabhängige Prüfung (Information Security & Audit) | Readback, Abzeichnung der Matrix |
 | Abteilungsleitungen | Fachabnahme der eigenen Abteilungszentrale |
 
 ## 7. Abnahme-/Ergebnisfeld

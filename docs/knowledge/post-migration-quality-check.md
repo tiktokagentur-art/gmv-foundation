@@ -6,7 +6,8 @@
 Issue #84 beschreibt das Übergangsdesign der Qualitätsautomation. Der Programmplan
 vom 29.11.2026 sieht zusätzlich eine Qualitätsprüfung nach dem Umzug vor.
 Diese Checkliste gilt je Migrationslauf (Pilot und Hauptumzug) und wird von
-zwei Personen geprüft: Steuerung Notion-Exit und unabhängige Prüfung.
+zwei Stellen geprüft: Steuerung Notion-Exit und unabhängige Prüfung
+(Information Security & Audit).
 `UNKNOWN` zählt nicht als bestanden.
 
 ## Prüfprotokoll
@@ -17,7 +18,7 @@ zwei Personen geprüft: Steuerung Notion-Exit und unabhängige Prüfung.
 | Inventurstand (#81) | [PLATZHALTER: Version/Datum] |
 | Mapping-Stand (#83) | [PLATZHALTER: Version/Datum] |
 | Prüfung durch | [PLATZHALTER: Rolle] |
-| Unabhängige Prüfung durch | [PLATZHALTER: Rolle] |
+| Unabhängige Prüfung durch | Information Security & Audit |
 | Datum | JJJJ-MM-TT |
 
 ## 1. Vollständigkeit gegen Inventur
@@ -32,7 +33,7 @@ zwei Personen geprüft: Steuerung Notion-Exit und unabhängige Prüfung.
 
 - [ ] Jedes aktive Stammdokument hat einen Owner (100 %).
 - [ ] Jeder Owner existiert im zentralen Mitarbeiterregister (VE-ID gültig, nicht gesperrt).
-- [ ] Zwölf Abteilungszentralen haben eine eingetragene Leitung.
+- [ ] 14 Abteilungszentralen (14/14) haben eine eingetragene Leitung.
 
 ## 3. Dubletten
 

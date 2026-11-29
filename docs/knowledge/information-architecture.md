@@ -14,7 +14,7 @@ Bereitstellung braucht eine gesonderte Freigabe.
 | Nr. | Bereich | Inhalt | Ziel-Ordner (Vorschlag) |
 | --- | --- | --- | --- |
 | 1 | Unternehmensführung & Governance | Handbuch, Leitlinien, Governance-Regeln, Verweise auf Entscheidungen | `01-governance/` |
-| 2 | Abteilungen & Factories | Zwölf Abteilungszentralen, Factory-Verweise, Playbooks der Abteilungen | `02-departments/` |
+| 2 | Abteilungen & Factories | 14 Abteilungszentralen, Factory-Verweise, Playbooks der Abteilungen | `02-departments/` |
 | 3 | Mitarbeiter & Agenten | Verweise auf das zentrale Mitarbeiter- und Agentenregister, Mandate, Onboarding | `03-workforce/` |
 | 4 | Prozesse & Wissensbasis | SOPs, Prozessbeschreibungen, Glossar, Wissensartikel | `04-processes/` |
 | – | Archiv (separat) | Historische Stände, abgelöste Master-Seiten, Altbeschlüsse | `99-archive/` |
@@ -44,10 +44,13 @@ eingebettete Dashboards, inhaltliche Texte über eine Zeile je Link hinaus.
 
 ## 3. Abteilungszentralen
 
-Zwölf Abteilungszentralen nach der Vorlage
+14 Abteilungszentralen nach der Vorlage
 [templates/department.md](templates/department.md). Die Liste steht in
 [departments/README.md](departments/README.md). Sie ist eine Arbeitsannahme
 und wird gegen die Inventur #81 und das Mitarbeiterregister abgeglichen.
+
+Die Zahl zwölf aus #82 ist veraltet; maßgeblich sind die 14 Abteilungen
+des Mitarbeiterregisters.
 
 Die Vorlage enthält die sechs Pflichtabschnitte aus #82 (Mission, Leitung,
 Factories, Playbook, KPIs, GitHub-Projektverknüpfungen) und zusätzlich

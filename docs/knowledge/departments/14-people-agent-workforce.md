@@ -1,13 +1,13 @@
-# Abteilungszentrale Product & Engineering
+# Abteilungszentrale People & Agent Workforce
 
-Abteilungs-ID `DEP-06`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-14`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-06
-title: "Abteilungszentrale Product & Engineering"
+id: KNW-DEP-14
+title: "Abteilungszentrale People & Agent Workforce"
 area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"

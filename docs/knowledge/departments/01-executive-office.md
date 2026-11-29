@@ -1,13 +1,13 @@
-# Abteilungszentrale Marketing, Marke & Kommunikation
+# Abteilungszentrale Geschäftsführung/CEO-Büro
 
-Abteilungs-ID `DEP-04`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-01`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-04
-title: "Abteilungszentrale Marketing, Marke & Kommunikation"
+id: KNW-DEP-01
+title: "Abteilungszentrale Geschäftsführung/CEO-Büro"
 area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"

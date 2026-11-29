@@ -1,13 +1,13 @@
-# Abteilungszentrale People & Agent Workforce
+# Abteilungszentrale Plattform & Agenturpartner
 
-Abteilungs-ID `DEP-02`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-04`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-02
-title: "Abteilungszentrale People & Agent Workforce"
+id: KNW-DEP-04
+title: "Abteilungszentrale Plattform & Agenturpartner"
 area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"

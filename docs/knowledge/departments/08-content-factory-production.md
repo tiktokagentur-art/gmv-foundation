@@ -1,13 +1,13 @@
-# Abteilungszentrale Finance & Administration
+# Abteilungszentrale Content Factory & Produktion
 
-Abteilungs-ID `DEP-09`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-08`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-09
-title: "Abteilungszentrale Finance & Administration"
+id: KNW-DEP-08
+title: "Abteilungszentrale Content Factory & Produktion"
 area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"

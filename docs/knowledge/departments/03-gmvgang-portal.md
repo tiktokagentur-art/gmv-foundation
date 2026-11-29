@@ -1,13 +1,13 @@
-# Abteilungszentrale Creator & Live Commerce
+# Abteilungszentrale GMVGANG Portal
 
-Abteilungs-ID `DEP-12`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-03`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-12
-title: "Abteilungszentrale Creator & Live Commerce"
+id: KNW-DEP-03
+title: "Abteilungszentrale GMVGANG Portal"
 area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"

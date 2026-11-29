@@ -1,13 +1,13 @@
-# Abteilungszentrale Information Security & Audit
+# Abteilungszentrale Marketing, Marke & Kommunikation
 
-Abteilungs-ID `DEP-07`. Erstellt aus [der Vorlage](../templates/department.md).
+Abteilungs-ID `DEP-09`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
 ## Metadaten
 
 ```yaml
-id: KNW-DEP-07
-title: "Abteilungszentrale Information Security & Audit"
+id: KNW-DEP-09
+title: "Abteilungszentrale Marketing, Marke & Kommunikation"
 area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"
