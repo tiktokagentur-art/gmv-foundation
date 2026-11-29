@@ -4,28 +4,27 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
-from contextlib import ExitStack
-from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 from portal_testidentities import seed_testidentities
 from sqlalchemy import create_engine, insert
-from sqlalchemy.engine import Connection, make_url
+from sqlalchemy.engine import URL, Connection
+from sqlalchemy.orm import Session
 from test_portal_routes import (
+    _KEPT,
     READ_ROUTES,
     WRITE_BODIES,
     WRITE_ROUTES,
     _assert_error,
-    _bearer,
-    _truncate,
-    grant_portal_read,
 )
-from test_portal_routes import migrated as migrated
-from test_portal_routes import portal_client as portal_client
 
-from app.credentials import issue_credential, revoke_credential
+from app.auth import require_workload_credential
+from app.credentials import WorkloadSubject
 from app.db import (
+    Base,
     portal_campaigns,
     portal_creators,
     portal_decisions,
@@ -37,21 +36,10 @@ from app.db import (
     portal_video_links,
 )
 from app.main import create_app
-from app.portal import PortalDirectoryBinding
+from app.portal import portal_directory_bindings
 
 CONTACT_FIELDS = ("name", "email", "telefon", "adresse")
 DIRECTORIES = {"sellers": portal_sellers, "creators": portal_creators}
-
-
-@pytest.fixture
-def database_url(database_url: str, monkeypatch: pytest.MonkeyPatch) -> str:
-    url = make_url(database_url)
-    connection_overrides = {"host", "hostaddr", "service"}
-    if url.host not in {"127.0.0.1", "::1", "localhost"} or connection_overrides & url.query.keys():
-        pytest.fail("Portal test identities require a local test database.")
-    monkeypatch.delenv("PGHOSTADDR", raising=False)
-    monkeypatch.delenv("PGSERVICE", raising=False)
-    return database_url
 
 
 def _seed_flow(
@@ -91,10 +79,39 @@ def _seed_flow(
 
 
 @pytest.fixture
-def pilot_client(migrated: str) -> Iterator[tuple]:
-    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+def pilot_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Iterator[tuple]:
+    url = URL.create("sqlite", database=str(tmp_path / "portal.sqlite"))
+    engine = create_engine(url)
+    subjects = {
+        resource: WorkloadSubject(uuid.uuid4(), "service", uuid.uuid4())
+        for resource in (*DIRECTORIES, "writer")
+    }
+    scopes = {
+        subject.identity_id: frozenset({"portal.write" if resource == "writer" else "portal.read"})
+        for resource, subject in subjects.items()
+    }
+    bound_resources = getattr(request, "param", DIRECTORIES)
+
+    def authenticate(request: Request) -> WorkloadSubject:
+        return subjects[request.headers["X-Test-Workload"]]
+
     try:
-        _truncate(engine)
+        Base.metadata.create_all(
+            engine,
+            tables=[
+                *DIRECTORIES.values(),
+                portal_products,
+                portal_campaigns,
+                portal_interests,
+                portal_sample_requests,
+                portal_decisions,
+                portal_video_links,
+                portal_feedback_items,
+            ],
+        )
+        portal_directory_bindings.create(engine)
         rows = seed_testidentities(engine)
         controls = {}
         with engine.begin() as connection:
@@ -104,24 +121,26 @@ def pilot_client(migrated: str) -> Iterator[tuple]:
                 controls[resource] = other["id"]
             flow = _seed_flow(connection, rows["sellers"]["id"], rows["creators"]["id"])
             _seed_flow(connection, controls["sellers"], controls["creators"])
-        app = create_app()
-        bindings = {}
-        headers = {}
-        with ExitStack() as cleanup:
-            for resource, row in rows.items():
-                credential = issue_credential(
-                    kind="service", expires_at=datetime.now(UTC) + timedelta(minutes=5)
+            for resource in bound_resources:
+                connection.execute(
+                    insert(portal_directory_bindings).values(
+                        identity_id=subjects[resource].identity_id,
+                        role=rows[resource]["role"],
+                        entry_id=rows[resource]["id"],
+                    )
                 )
-                cleanup.callback(revoke_credential, credential.credential_id)
-                grant_portal_read(engine, credential.identity_id)
-                bindings[credential.identity_id] = PortalDirectoryBinding(row["role"], row["id"])
-                headers[resource] = _bearer(credential.key)
-            assert len(bindings) == 2
-            app.state.portal_directory_bindings = bindings
-            with TestClient(app) as client:
-                yield client, rows, headers, flow
+        app = create_app()
+        app.dependency_overrides[require_workload_credential] = authenticate
+        monkeypatch.setattr("app.scopes.scopes_for", scopes.__getitem__)
+        monkeypatch.setattr("app.portal.open_session", lambda _url: Session(engine))
+        monkeypatch.setenv("DATABASE_URL", str(url))
+        headers = {
+            resource: {"X-Test-Workload": resource, "X-Request-ID": _KEPT}
+            for resource in subjects
+        }
+        with TestClient(app) as client:
+            yield client, rows, headers, flow
     finally:
-        _truncate(engine)
         engine.dispose()
 
 
@@ -166,20 +185,31 @@ def test_bound_identity_sees_only_its_related_records(pilot_client, resource: st
         assert page["next_cursor"] is None
 
 
+@pytest.mark.parametrize(
+    "pilot_client", [(), ("creators",)], ids=["no-binding", "foreign-binding-only"], indirect=True
+)
+def test_identity_without_own_binding_sees_no_rows(pilot_client) -> None:
+    client, _, headers, _ = pilot_client
+    for path in READ_ROUTES:
+        response = client.get(path, headers=headers["sellers"])
+        assert response.status_code == 200
+        assert response.json() == {"items": [], "next_cursor": None}
+
+
 @pytest.mark.parametrize("field", CONTACT_FIELDS)
 def test_lists_reject_contact_fields(pilot_client, field: str) -> None:
     client, _, headers, _ = pilot_client
-    for role_headers in headers.values():
+    for resource in DIRECTORIES:
         for path in READ_ROUTES:
-            response = client.get(path, headers=role_headers, params={field: "Fiktiver Wert"})
+            response = client.get(path, headers=headers[resource], params={field: "Fiktiver Wert"})
             _assert_error(response, 400, "validation_error")
 
 
 @pytest.mark.parametrize("field", CONTACT_FIELDS)
-def test_writes_reject_contact_fields(portal_client, field: str) -> None:
-    client, _, writer, _, _ = portal_client
+def test_writes_reject_contact_fields(pilot_client, field: str) -> None:
+    client, _, workloads, _ = pilot_client
     for path in WRITE_ROUTES:
-        headers = _bearer(writer.key, {"Idempotency-Key": str(uuid.uuid4())})
+        headers = {**workloads["writer"], "Idempotency-Key": str(uuid.uuid4())}
         response = client.post(path, headers=headers, json={**WRITE_BODIES[path], field: "Fiktiv"})
         _assert_error(response, 400, "validation_error")
         response = client.post(
