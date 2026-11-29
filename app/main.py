@@ -8,12 +8,16 @@ and for an unhandled 500.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import Response
+from starlette.types import Scope
 
 from app.auth import require_workload_credential
 from app.config import database_url
@@ -60,7 +64,38 @@ def create_app() -> FastAPI:
     ) -> dict[str, str]:
         return {"identity_id": str(subject.identity_id), "kind": subject.kind}
 
+    application.mount(
+        "/portal",
+        PortalStaticFiles(directory=_portal_web_dir(), html=True),
+        name="portal-web",
+    )
     return application
+
+
+# Same policy as the HTML meta CSP, plus frame-ancestors (meta cannot set that).
+PORTAL_CSP = (
+    "default-src 'self'; style-src 'self'; script-src 'none'; connect-src 'none'; "
+    "img-src 'self'; font-src 'none'; object-src 'none'; base-uri 'self'; "
+    "form-action 'none'; frame-ancestors 'none'"
+)
+
+
+def _portal_web_dir() -> Path:
+    path = Path(__file__).resolve().parent.parent / "web"
+    if not path.is_dir():
+        raise RuntimeError(f"portal static files missing: {path}")
+    return path
+
+
+class PortalStaticFiles(StaticFiles):
+    """Static portal files with browser isolation headers on every response."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Content-Security-Policy"] = PORTAL_CSP
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
 
 
 async def _validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
