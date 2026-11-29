@@ -253,11 +253,22 @@ class WrapperTests(unittest.TestCase):
         self.assertTrue((HOST / "symphony_watchdog.py").is_file())
 
 
-STUB_TOKEN = """import os, subprocess, sys
+STUB_TOKEN = """import os, subprocess, sys, time
 args = sys.argv[1:]
 assert args[:2] == ["exec", "--"], args
 if os.environ.get("STUB_TOKEN_FAIL"):
     raise SystemExit(1)
+if os.environ.get("STUB_REVOKE_FILE"):
+    # Wie symphony_app_token.py: echte Signal-Weitergabe, danach der "Widerruf" (dauert).
+    sys.path.insert(0, os.environ["STUB_SCRIPTS"])
+    import symphony_app_token as tok
+    rc = 1
+    try:
+        rc = tok.call_forwarding_signals(args[2:], os.environ)
+    finally:
+        time.sleep(float(os.environ.get("STUB_REVOKE_DELAY", "0")))
+        open(os.environ["STUB_REVOKE_FILE"], "w").write("revoked")
+    raise SystemExit(rc)
 raise SystemExit(subprocess.call(args[2:]))
 """
 STUB_WATCHDOG = """import json, os, sys, time
@@ -508,6 +519,91 @@ class WrapperFlowTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 13, err)
         self._assert_gone(gc)
         self._assert_fail_closed("86")
+
+    # --- Review #173: Auflagen 1 bis 3 ---
+
+    def test_group_kill_escalation_does_not_cut_off_token_revoke(self) -> None:
+        """Auflage 1: KILL-Runde trifft den Token-Helfer nicht vor dem Widerruf."""
+        import signal as _signal
+
+        gc_file, revoked = self.base / "gc-90", self.base / "revoked-90"
+        proc = self._start_wrapper(
+            "90", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file), STUB_IGNORE_TERM="1",
+            STUB_REVOKE_FILE=str(revoked), STUB_REVOKE_DELAY="2", STUB_SCRIPTS=str(ROOT / "scripts"),
+            GMV_KILL_GRACE="1")
+        gc = self._gc_pid(gc_file)
+        proc.send_signal(_signal.SIGTERM)
+        _, err = proc.communicate(timeout=90)
+        self.assertEqual(proc.returncode, 13, err)
+        self.assertTrue(revoked.exists(), "Widerruf wurde durch die KILL-Runde abgeschnitten")
+        self._assert_gone(gc)
+        self._assert_fail_closed("90")
+
+    def test_kill_round_has_no_group_kill(self) -> None:
+        code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
+        self.assertNotIn("kill -KILL -- ", code)
+
+    def test_stale_pid_never_hits_foreign_process(self) -> None:
+        """Auflage 2: Eintrag = PID + Startzeit; wiederverwendete PID wird nie signalisiert."""
+        code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
+        helpers = code.split("# --- BEGIN tree helpers", 1)[1].split("# --- END tree helpers ---", 1)[0]
+        helpers = helpers.split("\n", 1)[1]
+        script = helpers + """
+CHILD=""
+sleep 300 & V=$!
+info=$(proc_info "$V"); good="$V:${info#* }"; stale="$V:1"   # stale = andere Startzeit
+TREE_SNAP="$stale"
+refresh_snap
+echo "snap_after_refresh=[$TREE_SNAP]"
+signal_entries KILL "$stale"; sleep 0.3
+kill -0 "$V" 2>/dev/null && echo victim_alive_after_stale_kill
+entry_alive "$stale" && echo BAD_stale_alive
+entry_alive "$good" && echo good_alive
+signal_entries KILL "$good"; wait "$V" 2>/dev/null
+entry_alive "$good" && echo BAD_good_alive_after_kill || echo good_gone
+"""
+        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30,
+                             check=False)
+        lines = out.stdout.split("\n")
+        self.assertIn("snap_after_refresh=[]", lines, out.stderr)
+        self.assertIn("victim_alive_after_stale_kill", lines)
+        self.assertNotIn("BAD_stale_alive", lines)
+        self.assertIn("good_alive", lines)
+        self.assertIn("good_gone", lines)
+        self.assertNotIn("BAD_good_alive_after_kill", lines)
+
+    def test_on_signal_ignores_further_signals_instead_of_resetting(self) -> None:
+        code = (HOST / "run-symphony.sh").read_text(encoding="utf-8")
+        body = code.split("on_signal() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertNotIn("trap - ", body)
+        self.assertIn("trap '' TERM INT HUP", body)
+
+    def test_second_signal_during_abort_does_not_skip_cleanup(self) -> None:
+        import signal as _signal
+
+        gc_file = self.base / "gc-92"
+        proc = self._start_wrapper("92", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                   STUB_IGNORE_TERM="1", GMV_KILL_GRACE="2")
+        gc = self._gc_pid(gc_file)
+        for _ in range(4):
+            proc.send_signal(_signal.SIGTERM)
+            time.sleep(0.05)
+        proc.send_signal(_signal.SIGINT)
+        _, err = proc.communicate(timeout=90)
+        self.assertEqual(proc.returncode, 13, err)
+        self._assert_gone(gc)
+        self._assert_fail_closed("92")
+
+    def test_quota_rc9_is_not_overwritten_by_leftover(self) -> None:
+        gc_file = self.base / "gc-93"
+        proc = self.run_wrapper("93", STUB_OUTPUT="error: usage_limit_reached\n", STUB_RC="1",
+                                STUB_GC_FILE=str(gc_file))
+        self.assertEqual(proc.returncode, 9, proc.stderr)
+        self._assert_gone(int(gc_file.read_text()))
+        self.assertTrue((self.shared / "state" / "quota-stop").exists())
+        self.assertFalse((self.shared / "state" / "symphony-stop").exists())
+        self.assertNotIn("unknown_fail_closed", self.alerts())
+        self.assertEqual(list(self.slots.iterdir()), [])
 
     def test_path_overrides_are_rejected(self) -> None:
         for var in ("GMV_SHARED_SLOT_DIR", "GMV_SHARED_SLOT_LOCK", "GMV_ALERTS_LOG",

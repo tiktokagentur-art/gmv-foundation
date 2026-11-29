@@ -37,7 +37,10 @@
 #    Token-/Wächter-Zweig läuft per setsid in einer eigenen Prozessgruppe. Bei TERM/INT/HUP,
 #    beim Verlassen des Skripts (EXIT, auch bei fehlendem Verdict) und nach dem regulären
 #    Ende wird die Gruppe samt aller Nachkommen mit TERM beendet, nach einer Frist
-#    (GMV_KILL_GRACE, Standard 40 s, höchstens 120 s) mit KILL. Danach wird verifiziert, dass
+#    (GMV_KILL_GRACE, Standard 40 s, höchstens 120 s) mit KILL, aber ohne Gruppen-KILL und ohne den
+#    Token-Helfer: Der darf nach dem Ende seines Kindes das Token widerrufen (höchstens 30 s), erst
+#    dann wird auch er beendet. Prozesse werden über PID plus Startzeit identifiziert, eine
+#    wiederverwendete PID wird nie signalisiert. Danach wird verifiziert, dass
 #    nichts übrig ist; blieb etwas übrig, gilt der Ausgang als unklar (rc=13, symphony-stop).
 #    Zusätzlich läuft Symphony in bwrap mit --unshare-pid (bwrap-env.sh) und der Wächter
 #    beendet seinen Baum selbst bei TERM/INT/HUP.
@@ -89,12 +92,25 @@ if ! [[ "$KILL_GRACE" =~ ^[0-9]{1,3}$ ]] || [ "$KILL_GRACE" -lt 1 ] || [ "$KILL_
 fi
 unset GMV_KILL_GRACE
 
-# Prozess lebt (Zombies zählen nicht).
-run_alive() {
-  local s
-  s=$(ps -o stat= -p "$1" 2>/dev/null) || return 1
-  s="${s// /}"
-  [ -n "$s" ] && [ "${s#Z}" = "$s" ]
+# --- BEGIN tree helpers (von tests/test_symphony_host_scripts.py extrahiert) ---
+# Prozessidentität = PID plus Startzeit aus /proc/<pid>/stat (Feld 22): Eine wiederverwendete
+# PID hat eine andere Startzeit und wird nie signalisiert (Samira, Review #173, Auflage 2).
+# Ausgabe: "<state> <starttime>"; Rückgabe 1, wenn der Prozess nicht (mehr) existiert.
+proc_info() {
+  local stat rest
+  [[ "$1" =~ ^[0-9]+$ ]] || return 1
+  { stat=$(<"/proc/$1/stat"); } 2>/dev/null || return 1
+  rest="${stat##*) }"
+  # shellcheck disable=SC2086
+  set -- $rest
+  [ "$#" -ge 20 ] || return 1
+  echo "$1 ${20}"
+}
+# Eintrag "<pid>:<starttime>" lebt noch (gleiche Identität, kein Zombie).
+entry_alive() {
+  local pid=${1%%:*} start=${1#*:} info
+  info=$(proc_info "$pid") || return 1
+  [ "${info#* }" = "$start" ] && [ "${info%% *}" != "Z" ]
 }
 # PIDs des Laufbaums: CHILD, alle Nachkommen und alle Mitglieder der eigenen Prozessgruppe.
 # Nie das Skript selbst.
@@ -114,34 +130,50 @@ run_tree_pids() {
       for (p in mark) if (p != me) print p
     }'
 }
-# Gemerkte PIDs: Nachkommen, die sich beim Beenden des Elternprozesses lösen (Waisen,
-# eigene Sitzung), bleiben so erreichbar. Jede Abfrage ergänzt die Liste.
+# Gemerkte Einträge "<pid>:<starttime>": Nachkommen, die sich beim Beenden des Elternprozesses
+# lösen (Waisen, eigene Sitzung), bleiben erreichbar. Jede Abfrage ergänzt neue Prozesse und
+# entfernt beendete oder durch eine wiederverwendete PID ersetzte Einträge.
 TREE_SNAP=""
 refresh_snap() {
-  TREE_SNAP=$(printf '%s\n' $TREE_SNAP $(run_tree_pids) | sort -un | tr '\n' ' ')
+  local pid info e keep=""
+  for pid in $(run_tree_pids); do
+    info=$(proc_info "$pid") || continue
+    [ "${info%% *}" != "Z" ] || continue
+    e="$pid:${info#* }"
+    case " $TREE_SNAP " in *" $e "*) ;; *) TREE_SNAP="$TREE_SNAP $e" ;; esac
+  done
+  for e in $TREE_SNAP; do
+    entry_alive "$e" && keep="$keep $e"
+  done
+  TREE_SNAP="${keep# }"
 }
 run_tree_alive() {
-  local pid
   refresh_snap
-  for pid in $TREE_SNAP; do
-    run_alive "$pid" && return 0
-  done
-  return 1
+  [ -n "$TREE_SNAP" ]
 }
-snap_alive_pids() {
-  local pid
+snap_alive_entries() {
   refresh_snap
-  for pid in $TREE_SNAP; do run_alive "$pid" && echo "$pid"; done
-  return 0
+  local e
+  for e in $TREE_SNAP; do echo "$e"; done
 }
-signal_pids() {  # Signal NAME, PIDs...
-  local sig=$1 pid
+# Signal an Einträge; die Identität wird unmittelbar vor dem kill erneut geprüft.
+signal_entries() {  # Signal NAME, Einträge...
+  local sig=$1 e
   shift
-  for pid in "$@"; do kill "-$sig" "$pid" 2>/dev/null || true; done
+  for e in "$@"; do
+    entry_alive "$e" || continue
+    kill "-$sig" "${e%%:*}" 2>/dev/null || true
+  done
 }
-# Ganzen Laufbaum beenden: TERM (Token-Helfer reicht es an den Wächter weiter, der stoppt seinen
-# Baum und der Token wird widerrufen), nach der Frist KILL für alles außer dem Token-Helfer,
-# kurz danach KILL für diesen. Rückgabe 0 = nichts mehr übrig.
+# --- END tree helpers ---
+# Ganzen Laufbaum beenden (Samira, Review #173, Auflage 1):
+# 1. TERM an Gruppe und Nachkommen. Der Token-Helfer reicht es an den Wächter weiter, der
+#    stoppt seinen Baum; danach widerruft der Helfer das Token.
+# 2. Nach KILL_GRACE: KILL für den Kind-Baum, aber NICHT für den Token-Helfer (CHILD) und
+#    nicht per Gruppen-KILL. Der Helfer beendet sich selbst, sobald sein Kind weg ist und das
+#    Token widerrufen ist; darauf wartet der Wrapper höchstens REVOKE_GRACE Sekunden.
+# 3. Erst danach KILL für den Helfer. Rückgabe 0 = nichts mehr übrig.
+REVOKE_GRACE=30
 kill_run_tree() {
   [ -n "$CHILD" ] || return 0
   run_tree_alive || { wait "$CHILD" 2>/dev/null || true; return 0; }
@@ -150,20 +182,21 @@ kill_run_tree() {
   # Schnappschuss VOR dem ersten Signal: danach sind Enkel evtl. schon Waisen.
   refresh_snap
   if [ "$GROUP_OK" = 1 ]; then kill -TERM -- "-$PGID" 2>/dev/null || true; fi
-  signal_pids TERM $(snap_alive_pids)
-  local end=$((SECONDS + KILL_GRACE))
+  mapfile -t ENTRIES < <(snap_alive_entries)
+  signal_entries TERM "${ENTRIES[@]}"
+  local end=$((SECONDS + KILL_GRACE)) e
   while run_tree_alive && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
   if run_tree_alive; then
-    local others=() pid
-    for pid in $(snap_alive_pids); do [ "$pid" = "$CHILD" ] || others+=("$pid"); done
-    if [ "$GROUP_OK" = 1 ]; then kill -KILL -- "-$PGID" 2>/dev/null || true; fi
-    signal_pids KILL "${others[@]}"
-    end=$((SECONDS + 10))
+    end=$((SECONDS + REVOKE_GRACE))
     while run_tree_alive && [ "$SECONDS" -lt "$end" ]; do
-      for pid in $(snap_alive_pids); do [ "$pid" = "$CHILD" ] || signal_pids KILL "$pid"; done
+      local others=()
+      for e in $(snap_alive_entries); do [ "${e%%:*}" = "$CHILD" ] || others+=("$e"); done
+      signal_entries KILL "${others[@]}"
+      # Nur der Token-Helfer ist übrig: Widerruf läuft, nicht stören.
       sleep 0.2
     done
-    signal_pids KILL "$CHILD"
+    mapfile -t ENTRIES < <(snap_alive_entries)
+    signal_entries KILL "${ENTRIES[@]}"
     sleep 0.3
   fi
   wait "$CHILD" 2>/dev/null || true
@@ -182,7 +215,9 @@ release_slot() {
     kill_run_tree || LEFTOVER=1
   fi
   # Unklarer Abbruch nach once-acquire (Proxy, Token, Signal, set -e): fail-closed.
-  if [ "$ONCE_TAKEN" = 1 ] && { [ "$VERDICT_DONE" = 0 ] || [ "$LEFTOVER" = 1 ]; }; then
+  # Nur ohne bereits gesetztes Verdict: Ein früher entschiedener Ausgang (z. B. quota rc=9)
+  # wird nicht zu rc=13 umgeschrieben (Samira, Review #173, Auflage 3).
+  if [ "$ONCE_TAKEN" = 1 ] && [ "$VERDICT_DONE" = 0 ]; then
     VERDICT_DONE=1
     python3 "$GATE_PY" run-verdict --issue "$ISSUE" --rc 99 || rc=13
   fi
@@ -194,7 +229,9 @@ release_slot() {
 }
 on_signal() {
   local n=$1
-  trap - TERM INT HUP
+  # Ignorieren statt zurücksetzen: Ein zweites Signal darf die EXIT-Trap (Baum beenden,
+  # Verdict) nicht auslassen (Samira, Review #173, Auflage 3).
+  trap '' TERM INT HUP
   echo "ALERT: Signal $n an den Wrapper (Issue #$ISSUE); Lauf wird abgebrochen" >&2
   exit $((128 + n))
 }
@@ -264,7 +301,7 @@ if [ "${CP:-}" = "$CHILD" ] && [ "$CHILD" != "$MY_PGID" ]; then
   GROUP_OK=1
 fi
 wait "$CHILD"; RC=$?
-while kill -0 "$CHILD" 2>/dev/null && run_alive "$CHILD"; do wait "$CHILD"; RC=$?; done
+while kill -0 "$CHILD" 2>/dev/null; do wait "$CHILD"; RC=$?; done
 # Nach dem Ende des Kindes darf nichts aus dem Baum übrig sein (fehlendes Verdict, Waisen).
 if run_tree_alive; then
   echo "ALERT: nach dem Ende des Wächters laufen noch Prozesse; Baum wird beendet" >&2
