@@ -14,10 +14,11 @@ from sqlalchemy import create_engine, text
 from app.credentials import IssuedCredential, issue_credential, revoke_credential
 from app.logging_config import REQUEST_ID_PATTERN
 from app.main import create_app
+from app.portal import portal_directory_bindings
 
 _KEPT = "123e4567-e89b-12d3-a456-426614174000"
 FIKTIV_LEGAL = "platzhalter-bis-datenschutzpruefung"
-ACCESS_TABLES = ("portal_idempotency_keys", "portal_workload_scopes")
+ACCESS_TABLES = ("portal_idempotency_keys", "portal_workload_scopes", "portal_directory_bindings")
 PORTAL_TABLES = (
     "portal_feedback_items",
     "portal_video_links",
@@ -95,18 +96,27 @@ def portal_client(migrated: str) -> Iterator[tuple]:
     engine = create_engine(migrated, connect_args={"connect_timeout": 5})
     _truncate(engine)
     ids = _seed(engine)
-    reader = issue_credential(kind="service")
+    readers = {role: issue_credential(kind="service") for role in ("seller", "creator")}
     writer = issue_credential(kind="service")
     other = issue_credential(kind="worker")
-    grant_portal_read(engine, reader.identity_id)
-    grant_scopes(engine, writer.identity_id, {"portal.write"})
-    grant_scopes(engine, other.identity_id, {"portal.admin"})
-    application = create_app()
     try:
-        with TestClient(application) as client:
-            yield client, reader, writer, other, ids
+        for reader in readers.values():
+            grant_portal_read(engine, reader.identity_id)
+        with engine.begin() as connection:
+            connection.execute(
+                portal_directory_bindings.insert(),
+                [
+                    {"identity_id": reader.identity_id, "role": role, "entry_id": ids[role]}
+                    for role, reader in readers.items()
+                ],
+            )
+        grant_scopes(engine, writer.identity_id, {"portal.write"})
+        grant_scopes(engine, other.identity_id, {"portal.admin"})
+        with TestClient(create_app()) as client:
+            yield client, readers, writer, other, ids
     finally:
-        revoke_credential(reader.credential_id)
+        for reader in readers.values():
+            revoke_credential(reader.credential_id)
         revoke_credential(writer.credential_id)
         revoke_credential(other.credential_id)
         _truncate(engine)
@@ -229,12 +239,13 @@ def test_portal_routes_require_key(method: str, path: str) -> None:
 
 @pytest.mark.parametrize("path", READ_ROUTES)
 def test_read_routes_require_scope(portal_client, path: str) -> None:
-    client, reader, writer, other, _ids = portal_client
+    client, readers, writer, other, _ids = portal_client
     forbidden_write = client.get(path, headers=_bearer(writer.key))
     _assert_error(forbidden_write, 403, "forbidden")
     forbidden_admin = client.get(path, headers=_bearer(other.key))
     _assert_error(forbidden_admin, 403, "forbidden")
-    ok = client.get(path, headers=_bearer(reader.key))
+    role = "creator" if path == "/v1/portal/creators" else "seller"
+    ok = client.get(path, headers=_bearer(readers[role].key))
     assert ok.status_code == 200
     body = ok.json()
     assert set(body) == {"items", "next_cursor"}
@@ -243,8 +254,8 @@ def test_read_routes_require_scope(portal_client, path: str) -> None:
 
 @pytest.mark.parametrize("path", FLOW_READ_ROUTES)
 def test_flow_lists_are_empty_before_creating_entries(portal_client, path: str) -> None:
-    client, reader, _writer, _other, _ids = portal_client
-    response = client.get(path, headers=_bearer(reader.key))
+    client, readers, _writer, _other, _ids = portal_client
+    response = client.get(path, headers=_bearer(readers["seller"].key))
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
@@ -252,17 +263,19 @@ def test_flow_lists_are_empty_before_creating_entries(portal_client, path: str) 
 @pytest.mark.parametrize("path", FLOW_READ_ROUTES)
 @pytest.mark.parametrize("params", [{"cursor": "kein-uuid"}, {"limit": 0}, {"limit": 101}])
 def test_flow_lists_reject_invalid_pagination(portal_client, path: str, params: dict) -> None:
-    client, reader, _writer, _other, _ids = portal_client
-    response = client.get(path, params=params, headers=_bearer(reader.key))
+    client, readers, _writer, _other, _ids = portal_client
+    response = client.get(path, params=params, headers=_bearer(readers["seller"].key))
     _assert_error(response, 400, "validation_error")
 
 
 @pytest.mark.parametrize("path", WRITE_ROUTES)
 def test_write_routes_require_scope(portal_client, path: str) -> None:
-    client, reader, writer, other, _ids = portal_client
+    client, readers, writer, other, _ids = portal_client
     body = WRITE_BODIES[path]
     headers = {"X-Request-ID": _KEPT, "Idempotency-Key": str(uuid.uuid4())}
-    forbidden_read = client.post(path, headers={**_bearer(reader.key), **headers}, json=body)
+    forbidden_read = client.post(
+        path, headers={**_bearer(readers["seller"].key), **headers}, json=body
+    )
     _assert_error(forbidden_read, 403, "forbidden")
     forbidden_admin = client.post(path, headers={**_bearer(other.key), **headers}, json=body)
     _assert_error(forbidden_admin, 403, "forbidden")
@@ -282,10 +295,11 @@ def test_write_routes_reject_invalid_input(portal_client, path: str) -> None:
 
 
 def test_catalog_lists_fictional_entries(portal_client) -> None:
-    client, reader, _writer, _other, ids = portal_client
-    creators = client.get("/v1/portal/creators", headers=_bearer(reader.key)).json()
-    sellers = client.get("/v1/portal/sellers", headers=_bearer(reader.key)).json()
-    products = client.get("/v1/portal/products", headers=_bearer(reader.key)).json()
+    client, readers, _writer, _other, ids = portal_client
+    seller_headers = _bearer(readers["seller"].key)
+    creators = client.get("/v1/portal/creators", headers=_bearer(readers["creator"].key)).json()
+    sellers = client.get("/v1/portal/sellers", headers=seller_headers).json()
+    products = client.get("/v1/portal/products", headers=seller_headers).json()
     assert creators["next_cursor"] is None
     assert sellers["next_cursor"] is None
     assert products["next_cursor"] is None
@@ -301,7 +315,7 @@ def test_catalog_lists_fictional_entries(portal_client) -> None:
 
 
 def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -> None:
-    client, reader, seller, _other, ids = portal_client
+    client, readers, seller, _other, ids = portal_client
     creator = second_writer
     assert seller.identity_id != creator.identity_id
     campaign = _post(
@@ -338,7 +352,7 @@ def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -
         "/v1/portal/sample-requests",
         {"interest_id": interest, "quantity": 1},
     )
-    headers = _bearer(reader.key)
+    headers = _bearer(readers["seller"].key)
     campaigns = client.get(CAMPAIGN_LIST, headers=headers)
     assert campaigns.status_code == 200
     assert campaigns.json() == {
@@ -509,7 +523,7 @@ def test_video_link_on_rejected_decision_is_conflict(portal_client) -> None:
 
 
 def test_video_url_and_limit_validation(portal_client) -> None:
-    client, reader, writer, _other, ids = portal_client
+    client, readers, writer, _other, ids = portal_client
     campaign = _post(
         client,
         writer.key,
@@ -552,7 +566,7 @@ def test_video_url_and_limit_validation(portal_client) -> None:
     _assert_error(bad_url, 400, "validation_error")
     too_many = client.get(
         "/v1/portal/products",
-        headers=_bearer(reader.key),
+        headers=_bearer(readers["seller"].key),
         params={"limit": 101},
     )
     _assert_error(too_many, 400, "validation_error")
@@ -692,28 +706,27 @@ def test_workload_without_scopes_is_denied(portal_client) -> None:
 
 
 def test_cursor_pagination_walks_all_pages(portal_client, migrated: str) -> None:
-    client, reader, _writer, _other, ids = portal_client
+    client, readers, _writer, _other, ids = portal_client
+    reader = readers["seller"]
+    product_ids = [ids["product"], *(uuid.uuid4() for _ in range(4))]
     engine = create_engine(migrated, connect_args={"connect_timeout": 5})
     try:
         with engine.begin() as connection:
-            for index in range(4):
+            for index, product_id in enumerate(product_ids[1:]):
                 connection.execute(
                     text(
-                        "INSERT INTO portal_creators "
-                        "(id, role, label, region, data_source, legal_basis, status) "
-                        "VALUES (:id, 'creator', :label, :region, :data_source, :legal, 'fiktiv')"
+                        "INSERT INTO portal_products (id, seller_id, label) "
+                        "VALUES (:id, :seller_id, :label)"
                     ),
                     {
-                        "id": uuid.uuid4(),
-                        "label": f"Rolle Creator Test {index}",
-                        "region": "Fiktive Testregion Nord",
-                        "data_source": "Fiktives Pilotbeispiel",
-                        "legal": FIKTIV_LEGAL,
+                        "id": product_id,
+                        "seller_id": ids["seller"],
+                        "label": f"Fiktives Produkt {index}",
                     },
                 )
     finally:
         engine.dispose()
-    path = "/v1/portal/creators"
+    path = "/v1/portal/products"
     first = client.get(path, params={"limit": 2}, headers=_bearer(reader.key)).json()
     assert len(first["items"]) == 2
     assert first["next_cursor"] == first["items"][-1]["id"]
@@ -728,9 +741,7 @@ def test_cursor_pagination_walks_all_pages(portal_client, migrated: str) -> None
     assert len(third["items"]) == 1
     assert third["next_cursor"] is None
     walked = [item["id"] for page in (first, second, third) for item in page["items"]]
-    assert len(set(walked)) == 5
-    assert walked == sorted(walked)
-    assert str(ids["creator"]) in walked
+    assert walked == sorted(map(str, product_ids))
     exact = client.get(path, params={"limit": 5}, headers=_bearer(reader.key)).json()
     assert len(exact["items"]) == 5
     assert exact["next_cursor"] is None
