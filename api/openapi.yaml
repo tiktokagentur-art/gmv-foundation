@@ -609,6 +609,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/decisions:
+    get:
+      operationId: listPortalDecisions
+      summary: Fiktive Entscheidungen zu Musteranfragen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalDecisionPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalDecision
       summary: Über eine Musteranfrage entscheiden
@@ -1224,6 +1242,20 @@ components:
             - type: string
               minLength: 1
             - type: "null"
+    PortalDecisionPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalDecision"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
     PortalCampaign:
       type: object
       additionalProperties: false
@@ -1269,6 +1301,36 @@ components:
             - type: string
               format: uuid
             - type: "null"
+    PortalDecision:
+      type: object
+      additionalProperties: false
+      required: [id, sample_request_id, outcome, reason, interest_id, campaign_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sample_request_id:
+          type: string
+          format: uuid
+        outcome:
+          type: string
+          enum: [approved, rejected]
+        reason:
+          type: string
+          minLength: 1
+          description: Fiktive Begründung ohne personenbezogene Angaben.
+        interest_id:
+          type: string
+          format: uuid
+          description: Interesse der zugehörigen Musteranfrage.
+        campaign_id:
+          type: string
+          format: uuid
+          description: Kampagne des zugehörigen Interesses.
+        product_id:
+          type: string
+          format: uuid
+          description: Produkt der zugehörigen Kampagne.
     PortalCampaignCreate:
       type: object
       additionalProperties: false
