@@ -31,7 +31,8 @@ PORTAL_TABLES = (
 )
 CAMPAIGN_LIST = "/v1/portal/campaigns"
 SAMPLE_REQUEST_LIST = "/v1/portal/sample-requests"
-FLOW_READ_ROUTES = (CAMPAIGN_LIST, SAMPLE_REQUEST_LIST)
+DECISION_LIST = "/v1/portal/decisions"
+FLOW_READ_ROUTES = (CAMPAIGN_LIST, SAMPLE_REQUEST_LIST, DECISION_LIST)
 READ_ROUTES = (
     "/v1/portal/creators",
     "/v1/portal/sellers",
@@ -364,7 +365,27 @@ def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -
         "items": [{**expected_request, "decision_id": decision}],
         "next_cursor": None,
     }
-    for path, cursor in ((CAMPAIGN_LIST, campaign), (SAMPLE_REQUEST_LIST, request)):
+    decisions = client.get(DECISION_LIST, headers=headers)
+    assert decisions.status_code == 200
+    assert decisions.json() == {
+        "items": [
+            {
+                "id": decision,
+                "sample_request_id": request,
+                "outcome": "approved",
+                "reason": "Fiktives Muster ist verfuegbar.",
+                "interest_id": interest,
+                "campaign_id": campaign,
+                "product_id": str(ids["product"]),
+            }
+        ],
+        "next_cursor": None,
+    }
+    for path, cursor in (
+        (CAMPAIGN_LIST, campaign),
+        (SAMPLE_REQUEST_LIST, request),
+        (DECISION_LIST, decision),
+    ):
         after = client.get(path, params={"cursor": cursor, "limit": 1}, headers=headers)
         assert after.status_code == 200
         assert after.json() == {"items": [], "next_cursor": None}

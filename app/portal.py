@@ -400,6 +400,48 @@ def create_sample_request(
     )
 
 
+@router.get("/decisions")
+def list_decisions(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    decisions = (
+        select(
+            portal_decisions.c.id,
+            portal_decisions.c.sample_request_id,
+            portal_decisions.c.outcome,
+            portal_decisions.c.reason,
+            portal_sample_requests.c.interest_id,
+            portal_interests.c.campaign_id,
+            portal_campaigns.c.product_id,
+        )
+        .select_from(portal_decisions)
+        .join(
+            portal_sample_requests,
+            portal_decisions.c.sample_request_id == portal_sample_requests.c.id,
+        )
+        .join(portal_interests, portal_sample_requests.c.interest_id == portal_interests.c.id)
+        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
+        .subquery()
+    )
+    return _list_page(
+        decisions,
+        cursor,
+        limit,
+        (
+            "id",
+            "sample_request_id",
+            "outcome",
+            "reason",
+            "interest_id",
+            "campaign_id",
+            "product_id",
+        ),
+    )
+
+
 @router.post("/decisions", status_code=201)
 def create_decision(
     payload: DecisionCreate,

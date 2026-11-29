@@ -8,6 +8,8 @@ Alle Portal-Pfade beginnen mit `/v1/portal/`. `GET /creators`, `GET /sellers` un
 
 Für `GET /campaigns` und `GET /sample-requests` gelten dieselben Regeln für Cursor, Limit und leere Seiten. Die Kampagnenliste enthält Kennung, Produkt, Videoformat und Musterverfügbarkeit. Die Liste der Musteranfragen enthält Kennung, Interesse, Menge, die aus dem Interesse ermittelte Kampagne und deren Produkt. `decision_id` enthält die Kennung der Entscheidung und ist `null`, solange keine Entscheidung vorliegt.
 
+`GET /decisions` erfordert `portal.read` und verwendet dieselben Regeln für Cursor, Limit und leere Seiten. Jeder Eintrag enthält die Kennungen der Entscheidung, der Musteranfrage, des zugehörigen Interesses, der Kampagne und ihres Produkts sowie das Ergebnis (Zusage oder Absage) und die fiktive Begründung.
+
 | Schritt | Operation unter `/v1/portal` | Eingabe und Bezug |
 | --- | --- | --- |
 | Kampagne | `POST /campaigns` | Produkt-ID, gewünschtes Videoformat und Musterverfügbarkeit |
