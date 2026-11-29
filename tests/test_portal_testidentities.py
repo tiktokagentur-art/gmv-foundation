@@ -14,10 +14,10 @@ from sqlalchemy import create_engine, insert
 from sqlalchemy.engine import URL, Connection
 from sqlalchemy.orm import Session
 from test_portal_routes import (
+    _KEPT,
     READ_ROUTES,
     WRITE_BODIES,
     WRITE_ROUTES,
-    _KEPT,
     _assert_error,
 )
 
