@@ -11,6 +11,8 @@ Der erste Pilot ist ein Händler-Pilot: Im Mittelpunkt steht die Händlerrolle, 
 5. **Videolink (`videolink`).** Die Creator-Rolle reicht einen Platzhalterlink ein. Die Händlerrolle prüft, ob der Link im Shop-Portal zur richtigen Kampagne angezeigt wird.
 6. **Feedback (`feedback`).** Die Händlerrolle hält eine Rückmeldung zum vereinbarten Videoformat fest. Die Creator-Rolle prüft, ob das Feedback beim eingereichten Link sichtbar ist.
 
+Der Staging-Nachweis (T5) steht in [staging-nachweis.md](staging-nachweis.md).
+
 ## JSON prüfen
 
 Das [fiktive Beispiel](examples/kernablauf-beispiel.json) hält die Prüfschritte in der vorgesehenen Reihenfolge fest. Bei der Abnahme werden Status und Beobachtungen je Schritt dokumentiert. Aus dem Repo-Stammverzeichnis lässt sich das Beispiel so prüfen.
