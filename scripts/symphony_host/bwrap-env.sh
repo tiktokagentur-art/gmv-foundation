@@ -15,10 +15,15 @@
 : "${PILOT_DIR:=/workspace/symphony-pilot}"
 : "${GMV_HOME:=/home/box}"
 
+# --unshare-pid (Samira, Review #172, Pflicht b): eigener PID-Namespace. Stirbt der
+# bwrap-Prozess (TERM, KILL, Wächter weg), beendet der Kernel alle Prozesse darin;
+# Enkel überleben nicht als Waisen. Ohne das reichte --die-with-parent nur für das
+# direkte Kind. /proc wird danach neu gemountet (--proc) und zeigt nur den Namespace.
 gmv_bwrap_args() {
   local args=(
     --die-with-parent
     --new-session
+    --unshare-pid
     --dev-bind / /
     --proc /proc
     --tmpfs /tmp

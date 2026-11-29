@@ -121,6 +121,40 @@ class BwrapLiveTests(unittest.TestCase):
             self.assertEqual(auth.read_text(encoding="utf-8"), '{"dummy": true}')
 
 
+    def test_inner_processes_die_with_bwrap_unshare_pid(self) -> None:
+        """Samira #172 (b): Enkel in bwrap überleben das Beenden von bwrap nicht als Waisen."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home, pilot = Path(tmp) / "home", Path(tmp) / "pilot"
+            home.mkdir()
+            pilot.mkdir()
+            args = bwrap_args(home, pilot)
+            self.assertIn("--unshare-pid", args)
+            marker = f"4242.{os.getpid()}"  # eindeutiger sleep-Parameter
+            proc = subprocess.Popen(
+                ["bwrap", *args, "--", "bash", "-c",
+                 f"sleep {marker} & echo up > {pilot}/up; wait"])
+            self.addCleanup(subprocess.run, ["pkill", "-KILL", "-f", f"sleep {marker}"],
+                            check=False)
+            end = time.time() + 20
+            while not (pilot / "up").exists() and time.time() < end:
+                time.sleep(0.1)
+            self.assertTrue((pilot / "up").exists())
+            self.assertEqual(
+                subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True,
+                               check=False).returncode, 0)
+            proc.terminate()
+            proc.wait(timeout=20)
+            end = time.time() + 10
+            while time.time() < end:
+                if subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True,
+                                  check=False).returncode != 0:
+                    break
+                time.sleep(0.1)
+            self.assertNotEqual(
+                subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True,
+                               check=False).returncode, 0, "Enkel lebt als Waise weiter")
+
+
 class WrapperTests(unittest.TestCase):
     def test_run_symphony_refuses_without_approval(self) -> None:
         env = {k: v for k, v in os.environ.items() if k != "GMV_SYMPHONY_START_APPROVED"}
@@ -231,6 +265,14 @@ from pathlib import Path
 a = sys.argv[1:]
 out = Path(a[a.index("--stdout-file") + 1])
 Path(os.environ["STUB_ARGS"]).write_text("\\n".join(a), encoding="utf-8")
+if os.environ.get("STUB_IGNORE_TERM"):
+    import signal
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if os.environ.get("STUB_GC_FILE"):
+    import subprocess
+    gc = subprocess.Popen(["sleep", "300"],
+                          start_new_session=os.environ.get("STUB_GC_MODE") == "setsid")
+    Path(os.environ["STUB_GC_FILE"]).write_text(str(gc.pid), encoding="utf-8")
 out.write_text(os.environ.get("STUB_OUTPUT", "Rate Limits\\n"), encoding="utf-8")
 time.sleep(float(os.environ.get("STUB_SLEEP", "0")))
 # Schreibpfade, die Symphony nutzen würde: logs-root und workspace.root der WORKFLOW.md
@@ -353,6 +395,119 @@ class WrapperFlowTests(unittest.TestCase):
         self.assertEqual(blocked.returncode, 13)
         self.assertIn("run_stop_active", blocked.stderr)
         self.assertFalse((self.base / "args-70").exists())
+
+    # --- Prozessbaum bei Abbruch (Samira, Review #172, Pflicht b) ---
+
+    @staticmethod
+    def _pid_alive(pid: int) -> bool:
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except OSError:
+            return False
+        return state != "Z"
+
+    def _kill_if_alive(self, pid: int) -> None:
+        if self._pid_alive(pid):
+            os.kill(pid, 9)
+
+    def _gc_pid(self, gc_file: Path, timeout: float = 30.0) -> int:
+        end = time.time() + timeout
+        while time.time() < end:
+            if gc_file.exists() and gc_file.read_text().strip():
+                pid = int(gc_file.read_text())
+                self.addCleanup(self._kill_if_alive, pid)
+                return pid
+            time.sleep(0.05)
+        self.fail("Enkelprozess wurde nicht gestartet")
+
+    def _assert_gone(self, pid: int, timeout: float = 15.0) -> None:
+        end = time.time() + timeout
+        while time.time() < end and self._pid_alive(pid):
+            time.sleep(0.05)
+        self.assertFalse(self._pid_alive(pid), "Enkelprozess lebt nach dem Abbruch noch")
+
+    def _start_wrapper(self, issue: str, **extra: str) -> subprocess.Popen:
+        env = {**os.environ, "GMV_SYMPHONY_START_APPROVED": "yes", "PILOT_DIR": str(self.pilot),
+               "GMV_HOME": str(self.base / "home"), "GMV_SYMPHONY_ISSUE": issue,
+               "STUB_SLOT_DIR": str(self.shared / "state" / "slots"),
+               "STUB_ARGS": str(self.base / f"args-{issue}"),
+               "STUB_SLOTS": str(self.base / f"slots-{issue}"), **extra}
+        proc = subprocess.Popen(["bash", str(self.bin / "run-symphony.sh")], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        return proc
+
+    def _assert_fail_closed(self, issue: str) -> None:
+        self.assertTrue((self.shared / "state" / "symphony-stop").exists())
+        self.assertIn(f"issue={issue} unknown_fail_closed", self.alerts())
+        self.assertEqual(list(self.slots.iterdir()), [])
+
+    def test_missing_verdict_kills_leftover_grandchild(self) -> None:
+        gc_file = self.base / "gc-80"
+        proc = self.run_wrapper("80", STUB_RC="1", STUB_REASON="none", STUB_GC_FILE=str(gc_file))
+        self.assertEqual(proc.returncode, 13, proc.stderr)
+        self.assertIn("Prozessbaum", proc.stderr)
+        self._assert_gone(int(gc_file.read_text()))
+        self._assert_fail_closed("80")
+
+    def test_regular_exit_with_leftover_grandchild_is_killed_and_unclear(self) -> None:
+        gc_file = self.base / "gc-81"
+        proc = self.run_wrapper("81", STUB_GC_FILE=str(gc_file))  # Verdict first_run_finished
+        self.assertEqual(proc.returncode, 13, proc.stderr)
+        self._assert_gone(int(gc_file.read_text()))
+        self._assert_fail_closed("81")
+
+    def test_regular_exit_without_leftover_stays_clean(self) -> None:
+        proc = self.run_wrapper("82")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("Prozessbaum", proc.stderr)
+        self.assertFalse((self.shared / "state" / "symphony-stop").exists())
+
+    def test_sigterm_to_wrapper_kills_whole_tree(self) -> None:
+        import signal as _signal
+
+        for n, mode in ((83, "plain"), (84, "setsid")):
+            with self.subTest(mode=mode):
+                gc_file = self.base / f"gc-{n}"
+                proc = self._start_wrapper(str(n), STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                           STUB_GC_MODE=mode, GMV_KILL_GRACE="5")
+                gc = self._gc_pid(gc_file)
+                proc.send_signal(_signal.SIGTERM)
+                _, err = proc.communicate(timeout=60)
+                self.assertEqual(proc.returncode, 13, err)
+                self._assert_gone(gc)
+                self._assert_fail_closed(str(n))
+                (self.shared / "state" / "symphony-stop").unlink(missing_ok=True)
+
+    def test_sigterm_ignored_escalates_to_kill(self) -> None:
+        import signal as _signal
+
+        gc_file = self.base / "gc-85"
+        proc = self._start_wrapper("85", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                   STUB_IGNORE_TERM="1", GMV_KILL_GRACE="1")
+        gc = self._gc_pid(gc_file)
+        proc.send_signal(_signal.SIGTERM)
+        _, err = proc.communicate(timeout=60)
+        self.assertEqual(proc.returncode, 13, err)
+        self._assert_gone(gc)
+        self._assert_fail_closed("85")
+        # Der Watchdog-Stub (ignoriert TERM) ist ebenfalls weg: kein Prozess dieses Laufs übrig.
+        out = subprocess.run(["pgrep", "-f", str(self.bin / "symphony_watchdog.py")],
+                             capture_output=True, check=False)
+        self.assertNotEqual(out.returncode, 0)
+
+    def test_sigint_to_wrapper_also_kills_tree(self) -> None:
+        import signal as _signal
+
+        gc_file = self.base / "gc-86"
+        proc = self._start_wrapper("86", STUB_SLEEP="120", STUB_GC_FILE=str(gc_file),
+                                   GMV_KILL_GRACE="5")
+        gc = self._gc_pid(gc_file)
+        proc.send_signal(_signal.SIGINT)
+        _, err = proc.communicate(timeout=60)
+        self.assertEqual(proc.returncode, 13, err)
+        self._assert_gone(gc)
+        self._assert_fail_closed("86")
 
     def test_path_overrides_are_rejected(self) -> None:
         for var in ("GMV_SHARED_SLOT_DIR", "GMV_SHARED_SLOT_LOCK", "GMV_ALERTS_LOG",

@@ -22,6 +22,7 @@ import argparse
 import base64
 import json
 import os
+import signal
 import stat
 import subprocess
 import sys
@@ -203,6 +204,42 @@ def child_env(base: Mapping[str, str], token: str, isolated_dir: Path) -> dict[s
     return env
 
 
+def call_forwarding_signals(command: Sequence[str], env: Mapping[str, str]) -> int:
+    """Kind starten und TERM/INT/HUP an es weiterreichen, statt selbst zu sterben.
+
+    Ohne das beendet ein Signal an diesen Prozess ihn vor dem ``finally`` in
+    ``run_with_token``: Das Token würde nicht widerrufen (Samira, Review #172, Pflicht b).
+    Der Prozess wartet, bis das Kind (der Wächter) seinen Baum beendet hat, und kehrt
+    erst dann zurück; danach läuft der Widerruf.
+    """
+    proc: subprocess.Popen[bytes] | None = None
+    pending: list[int] = []
+
+    def forward(signum: int, _frame: object) -> None:
+        if proc is None:
+            pending.append(signum)
+            return
+        try:
+            proc.send_signal(signum)
+        except ProcessLookupError:
+            pass
+
+    sigs = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+    old = {s: signal.signal(s, forward) for s in sigs}
+    try:
+        proc = subprocess.Popen(list(command), env=dict(env))
+        for signum in pending:
+            forward(signum, None)
+        while True:
+            try:
+                return proc.wait()
+            except KeyboardInterrupt:  # defensiv; SIGINT wird oben weitergereicht
+                continue
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, handler)
+
+
 def run_with_token(
     command: Sequence[str],
     key_path: Path,
@@ -218,7 +255,7 @@ def run_with_token(
         with tempfile.TemporaryDirectory(prefix="gmv-symphony-auth-") as tmp:
             env = child_env(os.environ, token, Path(tmp))
             if runner is None:
-                return subprocess.call(list(command), env=env)
+                return call_forwarding_signals(command, env)
             return runner(list(command), env=env)
     finally:
         ok = revoke(token, http)

@@ -199,6 +199,38 @@ class ExecTests(KeyTestCase):
             t.run_with_token(["true"], self.key, http=http, runner=runner)
         self.assertTrue(http.revoked)
 
+    def test_signal_is_forwarded_to_child_and_revoke_still_runs(self) -> None:
+        import signal
+        import sys
+        import tempfile
+        import threading
+        import time
+
+        http = FakeHttp()
+        with tempfile.TemporaryDirectory() as tmp:
+            ready, got = Path(tmp) / "ready", Path(tmp) / "got"
+            child = (
+                "import signal,sys,time\n"
+                f"def h(*a):\n    open({str(got)!r},'w').write('term'); sys.exit(5)\n"
+                "signal.signal(signal.SIGTERM, h)\n"
+                f"open({str(ready)!r},'w').write('x')\n"
+                "time.sleep(30)\n"
+            )
+
+            def send() -> None:
+                end = time.time() + 15
+                while not ready.exists() and time.time() < end:
+                    time.sleep(0.05)
+                os.kill(os.getpid(), signal.SIGTERM)
+
+            before = signal.getsignal(signal.SIGTERM)
+            threading.Thread(target=send, daemon=True).start()
+            rc = t.run_with_token([sys.executable, "-c", child], self.key, http=http)
+            self.assertEqual(rc, 5)
+            self.assertEqual(got.read_text(), "term")
+            self.assertTrue(http.revoked)  # Widerruf läuft trotz Signal
+            self.assertIs(signal.getsignal(signal.SIGTERM), before)
+
     def test_selftest_output_has_no_token(self) -> None:
         from contextlib import redirect_stdout
         from io import StringIO

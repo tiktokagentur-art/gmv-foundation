@@ -33,6 +33,14 @@
 #    Abbruch nach der Einmal-Sperre) -> ALERTS.log + Lauf-Stopp-Marker, rc=13.
 #    Freigabe von Sperren nur manuell und protokolliert (symphony_dispatch_gate.py
 #    release), nie aus diesem Skript.
+# 9b. Abbruch beendet den ganzen Prozessbaum (Samira, Review #172, Pflicht b): Der
+#    Token-/Wächter-Zweig läuft per setsid in einer eigenen Prozessgruppe. Bei TERM/INT/HUP,
+#    beim Verlassen des Skripts (EXIT, auch bei fehlendem Verdict) und nach dem regulären
+#    Ende wird die Gruppe samt aller Nachkommen mit TERM beendet, nach einer Frist
+#    (GMV_KILL_GRACE, Standard 40 s, höchstens 120 s) mit KILL. Danach wird verifiziert, dass
+#    nichts übrig ist; blieb etwas übrig, gilt der Ausgang als unklar (rc=13, symphony-stop).
+#    Zusätzlich läuft Symphony in bwrap mit --unshare-pid (bwrap-env.sh) und der Wächter
+#    beendet seinen Baum selbst bei TERM/INT/HUP.
 # Pfade für Slots, Lock, ALERTS.log und Marker sind im Gate fest verdrahtet;
 # GMV_SHARED_SLOT_*/GMV_ALERTS_LOG/GMV_QUOTA_STOP/GMV_RUN_STOP mit anderem Wert -> rc=2.
 # 11. Guardrail-Flag nur per Opt-in GMV_SYMPHONY_GUARDRAIL_FLAG_APPROVED=yes für
@@ -70,10 +78,111 @@ SLOT_HELD=0
 ONCE_TAKEN=0
 VERDICT_DONE=0
 WD_LOG=""
+CHILD=""
+PGID=""
+GROUP_OK=0
+TREE_KILLED=0
+LEFTOVER=0
+KILL_GRACE="${GMV_KILL_GRACE:-40}"
+if ! [[ "$KILL_GRACE" =~ ^[0-9]{1,3}$ ]] || [ "$KILL_GRACE" -lt 1 ] || [ "$KILL_GRACE" -gt 120 ]; then
+  KILL_GRACE=40
+fi
+unset GMV_KILL_GRACE
+
+# Prozess lebt (Zombies zählen nicht).
+run_alive() {
+  local s
+  s=$(ps -o stat= -p "$1" 2>/dev/null) || return 1
+  s="${s// /}"
+  [ -n "$s" ] && [ "${s#Z}" = "$s" ]
+}
+# PIDs des Laufbaums: CHILD, alle Nachkommen und alle Mitglieder der eigenen Prozessgruppe.
+# Nie das Skript selbst.
+run_tree_pids() {
+  [ -n "$CHILD" ] || return 0
+  ps -e -o pid=,ppid=,pgid= 2>/dev/null | awk -v root="$CHILD" -v pg="$PGID" -v me="$$" '
+    { pid[NR] = $1; ppid[NR] = $2; pgid[NR] = $3; n = NR }
+    END {
+      mark[root] = 1; changed = 1
+      while (changed) {
+        changed = 0
+        for (i = 1; i <= n; i++) {
+          if (pid[i] in mark) continue
+          if ((ppid[i] in mark) || (pg + 0 > 0 && pgid[i] == pg)) { mark[pid[i]] = 1; changed = 1 }
+        }
+      }
+      for (p in mark) if (p != me) print p
+    }'
+}
+# Gemerkte PIDs: Nachkommen, die sich beim Beenden des Elternprozesses lösen (Waisen,
+# eigene Sitzung), bleiben so erreichbar. Jede Abfrage ergänzt die Liste.
+TREE_SNAP=""
+refresh_snap() {
+  TREE_SNAP=$(printf '%s\n' $TREE_SNAP $(run_tree_pids) | sort -un | tr '\n' ' ')
+}
+run_tree_alive() {
+  local pid
+  refresh_snap
+  for pid in $TREE_SNAP; do
+    run_alive "$pid" && return 0
+  done
+  return 1
+}
+snap_alive_pids() {
+  local pid
+  refresh_snap
+  for pid in $TREE_SNAP; do run_alive "$pid" && echo "$pid"; done
+  return 0
+}
+signal_pids() {  # Signal NAME, PIDs...
+  local sig=$1 pid
+  shift
+  for pid in "$@"; do kill "-$sig" "$pid" 2>/dev/null || true; done
+}
+# Ganzen Laufbaum beenden: TERM (Token-Helfer reicht es an den Wächter weiter, der stoppt seinen
+# Baum und der Token wird widerrufen), nach der Frist KILL für alles außer dem Token-Helfer,
+# kurz danach KILL für diesen. Rückgabe 0 = nichts mehr übrig.
+kill_run_tree() {
+  [ -n "$CHILD" ] || return 0
+  run_tree_alive || { wait "$CHILD" 2>/dev/null || true; return 0; }
+  TREE_KILLED=1
+  echo "ALERT: Prozessbaum von Issue #$ISSUE wird beendet (TERM, nach ${KILL_GRACE}s KILL)" >&2
+  # Schnappschuss VOR dem ersten Signal: danach sind Enkel evtl. schon Waisen.
+  refresh_snap
+  if [ "$GROUP_OK" = 1 ]; then kill -TERM -- "-$PGID" 2>/dev/null || true; fi
+  signal_pids TERM $(snap_alive_pids)
+  local end=$((SECONDS + KILL_GRACE))
+  while run_tree_alive && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
+  if run_tree_alive; then
+    local others=() pid
+    for pid in $(snap_alive_pids); do [ "$pid" = "$CHILD" ] || others+=("$pid"); done
+    if [ "$GROUP_OK" = 1 ]; then kill -KILL -- "-$PGID" 2>/dev/null || true; fi
+    signal_pids KILL "${others[@]}"
+    end=$((SECONDS + 10))
+    while run_tree_alive && [ "$SECONDS" -lt "$end" ]; do
+      for pid in $(snap_alive_pids); do [ "$pid" = "$CHILD" ] || signal_pids KILL "$pid"; done
+      sleep 0.2
+    done
+    signal_pids KILL "$CHILD"
+    sleep 0.3
+  fi
+  wait "$CHILD" 2>/dev/null || true
+  if run_tree_alive; then
+    echo "ALERT: Prozessbaum von Issue #$ISSUE nicht vollständig beendet" >&2
+    return 1
+  fi
+  return 0
+}
 release_slot() {
   local rc=$?
+  trap '' TERM INT HUP  # Aufräumen nicht durch ein zweites Signal abbrechen lassen
+  # Wrapper verlassen, solange Symphony noch irgendwo läuft (fehlendes Verdict, set -e,
+  # Signal): zuerst den ganzen Baum beenden, dann bewerten.
+  if [ -n "$CHILD" ]; then
+    kill_run_tree || LEFTOVER=1
+  fi
   # Unklarer Abbruch nach once-acquire (Proxy, Token, Signal, set -e): fail-closed.
-  if [ "$ONCE_TAKEN" = 1 ] && [ "$VERDICT_DONE" = 0 ]; then
+  if [ "$ONCE_TAKEN" = 1 ] && { [ "$VERDICT_DONE" = 0 ] || [ "$LEFTOVER" = 1 ]; }; then
     VERDICT_DONE=1
     python3 "$GATE_PY" run-verdict --issue "$ISSUE" --rc 99 || rc=13
   fi
@@ -83,7 +192,16 @@ release_slot() {
   fi
   exit "$rc"
 }
+on_signal() {
+  local n=$1
+  trap - TERM INT HUP
+  echo "ALERT: Signal $n an den Wrapper (Issue #$ISSUE); Lauf wird abgebrochen" >&2
+  exit $((128 + n))
+}
 trap release_slot EXIT
+trap 'on_signal 15' TERM
+trap 'on_signal 2' INT
+trap 'on_signal 1' HUP
 python3 "$GATE_PY" slot-acquire --issue "$ISSUE" --pid "$$" \
   --workflow "$PILOT_DIR/WORKFLOW.md" || exit $?
 SLOT_HELD=1
@@ -124,7 +242,7 @@ mapfile -d '' BW < <(gmv_bwrap_args)
 # beschreibbar nur das eigene Lauf-Verzeichnis. Spätere Mounts überdecken frühere.
 ISO=(--ro-bind "$PILOT_DIR" "$PILOT_DIR" --bind "$RUN_DIR" "$RUN_DIR")
 set +e
-python3 "$TOKEN_PY" exec -- \
+setsid --wait python3 "$TOKEN_PY" exec -- \
   python3 "$WATCHDOG" --log "$LOGROOT/log" \
     --stdout-file "$RUN_OUT" \
     --budget 5000000 --reserve 300000 --max-sessions 3 --max-runtime 3600 -- \
@@ -133,9 +251,26 @@ python3 "$TOKEN_PY" exec -- \
   "$RUN_DIR/WORKFLOW.md" \
   2>>"$WD_LOG" &
 CHILD=$!
-trap 'kill -TERM "$CHILD" 2>/dev/null' TERM INT
+# setsid führt direkt aus (das Skript-Kind ist kein Prozessgruppenführer): PGID == CHILD.
+# Nur dann Gruppen-Signale benutzen; sonst fail-closed auf Nachkommen-Suche beschränken.
+MY_PGID=$(ps -o pgid= -p "$$" 2>/dev/null | tr -d ' ')
+for _ in $(seq 1 50); do
+  CP=$(ps -o pgid= -p "$CHILD" 2>/dev/null | tr -d ' ')
+  if [ -z "$CP" ] || [ "$CP" = "$CHILD" ]; then break; fi
+  sleep 0.1
+done
+if [ "${CP:-}" = "$CHILD" ] && [ "$CHILD" != "$MY_PGID" ]; then
+  PGID="$CHILD"
+  GROUP_OK=1
+fi
 wait "$CHILD"; RC=$?
-while kill -0 "$CHILD" 2>/dev/null; do wait "$CHILD"; RC=$?; done
+while kill -0 "$CHILD" 2>/dev/null && run_alive "$CHILD"; do wait "$CHILD"; RC=$?; done
+# Nach dem Ende des Kindes darf nichts aus dem Baum übrig sein (fehlendes Verdict, Waisen).
+if run_tree_alive; then
+  echo "ALERT: nach dem Ende des Wächters laufen noch Prozesse; Baum wird beendet" >&2
+  kill_run_tree || true
+  LEFTOVER=1
+fi
 set -e
 shopt -s nullglob
 if ! python3 "$GATE_PY" quota-scan --issue "$ISSUE" "$RUN_OUT" "$WD_LOG" "$LOGROOT"/log/*; then
@@ -144,6 +279,12 @@ if ! python3 "$GATE_PY" quota-scan --issue "$ISSUE" "$RUN_OUT" "$WD_LOG" "$LOGRO
   exit 9
 fi
 VERDICT_DONE=1
+if [ "$LEFTOVER" = 1 ]; then
+  # Übrig gebliebene Prozesse sind ein unklarer Ausgang, auch wenn der Wächter ein Verdict schrieb.
+  python3 "$GATE_PY" run-verdict --issue "$ISSUE" --rc 99 || true
+  echo "ALERT: Prozessbaum von Issue #$ISSUE war nach dem Lauf nicht leer (ALERTS.log); weitere Starts gesperrt" >&2
+  exit 13
+fi
 if ! python3 "$GATE_PY" run-verdict --issue "$ISSUE" --rc "$RC" --watchdog-log "$WD_LOG"; then
   echo "ALERT: unklarer Ausgang für Issue #$ISSUE (ALERTS.log); weitere Starts gesperrt" >&2
   exit 13
