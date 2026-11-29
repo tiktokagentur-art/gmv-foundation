@@ -19,6 +19,7 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import insert, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.selectable import Join
 
 from app.config import database_url
 from app.credentials import WorkloadSubject
@@ -314,6 +315,27 @@ def create_campaign(
     )
 
 
+@router.get("/interests")
+def list_interests(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    interests = (
+        select(
+            portal_interests.c.id,
+            portal_interests.c.campaign_id,
+            portal_interests.c.creator_id,
+            portal_campaigns.c.product_id,
+        )
+        .select_from(portal_interests)
+        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
+        .subquery()
+    )
+    return _list_page(interests, cursor, limit, ("id", "campaign_id", "creator_id", "product_id"))
+
+
 @router.post("/interests", status_code=201)
 def create_interest(
     payload: InterestCreate,
@@ -471,6 +493,47 @@ def create_decision(
     )
 
 
+def _video_link_context() -> Join:
+    return (
+        portal_video_links.join(
+            portal_decisions, portal_video_links.c.decision_id == portal_decisions.c.id
+        )
+        .join(
+            portal_sample_requests,
+            portal_decisions.c.sample_request_id == portal_sample_requests.c.id,
+        )
+        .join(portal_interests, portal_sample_requests.c.interest_id == portal_interests.c.id)
+        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
+    )
+
+
+@router.get("/video-links")
+def list_video_links(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    links = (
+        select(
+            portal_video_links.c.id,
+            portal_video_links.c.decision_id,
+            portal_video_links.c.video_url,
+            portal_decisions.c.sample_request_id,
+            portal_interests.c.campaign_id,
+            portal_campaigns.c.product_id,
+        )
+        .select_from(_video_link_context())
+        .subquery()
+    )
+    return _list_page(
+        links,
+        cursor,
+        limit,
+        ("id", "decision_id", "video_url", "sample_request_id", "campaign_id", "product_id"),
+    )
+
+
 @router.post("/video-links", status_code=201)
 def create_video_link(
     payload: VideoLinkCreate,
@@ -502,6 +565,38 @@ def create_video_link(
         key=idempotency_key,
         payload=payload,
         build=build,
+    )
+
+
+@router.get("/feedback-items")
+def list_feedback_items(
+    _subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
+    cursor: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    _check_limit(limit)
+    feedback = (
+        select(
+            portal_feedback_items.c.id,
+            portal_feedback_items.c.video_link_id,
+            portal_feedback_items.c.note,
+            portal_video_links.c.decision_id,
+            portal_interests.c.campaign_id,
+            portal_campaigns.c.product_id,
+        )
+        .select_from(
+            _video_link_context().join(
+                portal_feedback_items,
+                portal_feedback_items.c.video_link_id == portal_video_links.c.id,
+            )
+        )
+        .subquery()
+    )
+    return _list_page(
+        feedback,
+        cursor,
+        limit,
+        ("id", "video_link_id", "note", "decision_id", "campaign_id", "product_id"),
     )
 
 
