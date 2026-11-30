@@ -10,6 +10,7 @@ __pycache__
 .env.*
 tests
 docs
-scripts
+scripts/*
+!scripts/predeploy_migrate.py
 node_modules
 *.log
