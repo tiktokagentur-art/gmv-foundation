@@ -9,9 +9,10 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, insert, text
 
 from app.credentials import IssuedCredential, issue_credential, revoke_credential
+from app.db import portal_interests
 from app.logging_config import REQUEST_ID_PATTERN
 from app.main import create_app
 from app.portal import portal_directory_bindings
@@ -106,8 +107,8 @@ def portal_client(migrated: str) -> Iterator[tuple]:
             connection.execute(
                 portal_directory_bindings.insert(),
                 [
-                    {"identity_id": reader.identity_id, "role": role, "entry_id": ids[role]}
-                    for role, reader in readers.items()
+                    {"identity_id": credential.identity_id, "role": role, "entry_id": ids[role]}
+                    for role, credential in (*readers.items(), ("seller", writer))
                 ],
             )
         grant_scopes(engine, writer.identity_id, {"portal.write"})
@@ -124,12 +125,21 @@ def portal_client(migrated: str) -> Iterator[tuple]:
 
 
 @pytest.fixture
-def second_writer(portal_client, migrated: str) -> Iterator[IssuedCredential]:
+def second_writer(
+    portal_client, migrated: str, request: pytest.FixtureRequest
+) -> Iterator[IssuedCredential]:
     engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    role = getattr(request, "param", "creator")
+    ids = portal_client[-1]
     try:
         credential = issue_credential(kind="service")
         try:
             grant_scopes(engine, credential.identity_id, {"portal.write"})
+            with engine.begin() as connection:
+                connection.execute(
+                    portal_directory_bindings.insert(),
+                    {"identity_id": credential.identity_id, "role": role, "entry_id": ids[role]},
+                )
             yield credential
         finally:
             revoke_credential(credential.credential_id)
@@ -204,6 +214,20 @@ def _seed(engine) -> dict[str, uuid.UUID]:
             },
         )
     return ids
+
+
+def _seed_interest(migrated: str, campaign: str, creator_id: uuid.UUID) -> str:
+    interest_id = uuid.uuid4()
+    engine = create_engine(migrated, connect_args={"connect_timeout": 5})
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                insert(portal_interests),
+                {"id": interest_id, "campaign_id": uuid.UUID(campaign), "creator_id": creator_id},
+            )
+    finally:
+        engine.dispose()
+    return str(interest_id)
 
 
 def _bearer(key: str, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -314,7 +338,9 @@ def test_catalog_lists_fictional_entries(portal_client) -> None:
     }
 
 
-def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -> None:
+def test_fictional_core_flow_and_state_conflicts(
+    portal_client, second_writer, migrated: str
+) -> None:
     client, readers, seller, _other, ids = portal_client
     creator = second_writer
     assert seller.identity_id != creator.identity_id
@@ -340,12 +366,15 @@ def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -
         expect=None,
     )
     _assert_error(missing_product, 404, "not_found")
-    interest = _post(
+    closed_interest = _post(
         client,
         creator.key,
         "/v1/portal/interests",
         {"campaign_id": campaign, "creator_id": str(ids["creator"])},
+        expect=None,
     )
+    _assert_error(closed_interest, 404, "not_found")
+    interest = _seed_interest(migrated, campaign, ids["creator"])
     request = _post(
         client,
         creator.key,
@@ -475,7 +504,9 @@ def test_fictional_core_flow_and_state_conflicts(portal_client, second_writer) -
         assert after.json() == {"items": [], "next_cursor": None}
 
 
-def test_video_link_on_rejected_decision_is_conflict(portal_client) -> None:
+def test_video_link_on_rejected_decision_is_conflict(
+    portal_client, second_writer, migrated: str
+) -> None:
     client, _reader, writer, _other, ids = portal_client
     campaign = _post(
         client,
@@ -487,15 +518,10 @@ def test_video_link_on_rejected_decision_is_conflict(portal_client) -> None:
             "sample_available": False,
         },
     )
-    interest = _post(
-        client,
-        writer.key,
-        "/v1/portal/interests",
-        {"campaign_id": campaign, "creator_id": str(ids["creator"])},
-    )
+    interest = _seed_interest(migrated, campaign, ids["creator"])
     request = _post(
         client,
-        writer.key,
+        second_writer.key,
         "/v1/portal/sample-requests",
         {"interest_id": interest, "quantity": 1},
     )
@@ -511,7 +537,7 @@ def test_video_link_on_rejected_decision_is_conflict(portal_client) -> None:
     )
     conflict = _post(
         client,
-        writer.key,
+        second_writer.key,
         "/v1/portal/video-links",
         {
             "decision_id": rejected,
@@ -522,7 +548,7 @@ def test_video_link_on_rejected_decision_is_conflict(portal_client) -> None:
     _assert_error(conflict, 409, "invalid_state")
 
 
-def test_video_url_and_limit_validation(portal_client) -> None:
+def test_video_url_and_limit_validation(portal_client, second_writer, migrated: str) -> None:
     client, readers, writer, _other, ids = portal_client
     campaign = _post(
         client,
@@ -534,15 +560,10 @@ def test_video_url_and_limit_validation(portal_client) -> None:
             "sample_available": True,
         },
     )
-    interest = _post(
-        client,
-        writer.key,
-        "/v1/portal/interests",
-        {"campaign_id": campaign, "creator_id": str(ids["creator"])},
-    )
+    interest = _seed_interest(migrated, campaign, ids["creator"])
     request = _post(
         client,
-        writer.key,
+        second_writer.key,
         "/v1/portal/sample-requests",
         {"interest_id": interest, "quantity": 2},
     )
@@ -558,9 +579,9 @@ def test_video_url_and_limit_validation(portal_client) -> None:
     )
     bad_url = _post(
         client,
-        writer.key,
+        second_writer.key,
         "/v1/portal/video-links",
-        {"decision_id": decision, "video_url": "https://example.com/not-fiktiv"},
+        {"decision_id": decision, "video_url": "https://example.invalid.example/not-fiktiv"},
         expect=None,
     )
     _assert_error(bad_url, 400, "validation_error")
@@ -643,7 +664,8 @@ def test_replay_survives_a_new_app_instance_via_database(portal_client, migrated
         engine.dispose()
 
 
-def test_idempotency_key_is_scoped_per_workload_and_operation(portal_client, second_writer) -> None:
+@pytest.mark.parametrize("second_writer", ["seller"], indirect=True)
+def test_idempotency_key_is_scoped_per_workload(portal_client, second_writer) -> None:
     client, _reader, writer, _other, ids = portal_client
     key = str(uuid.uuid4())
     body = {
@@ -657,7 +679,7 @@ def test_idempotency_key_is_scoped_per_workload_and_operation(portal_client, sec
 
 
 def test_failed_write_is_not_stored_and_can_be_retried(portal_client, migrated: str) -> None:
-    client, _reader, writer, _other, _ids = portal_client
+    client, _reader, writer, _other, ids = portal_client
     key = str(uuid.uuid4())
     missing = {
         "product_id": str(uuid.uuid4()),
@@ -677,6 +699,13 @@ def test_failed_write_is_not_stored_and_can_be_retried(portal_client, migrated: 
         assert stored == 0
     finally:
         engine.dispose()
+    _post(
+        client,
+        writer.key,
+        CAMPAIGN_LIST,
+        {**missing, "product_id": str(ids["product"])},
+        idempotency=key,
+    )
 
 
 def test_sample_quantity_beyond_integer_range_is_validation_error(portal_client) -> None:
