@@ -1,0 +1,6 @@
+[environments.staging.deploy]
+preDeployCommand = ["python scripts/predeploy_migrate.py"]
+
+# PR environments can inherit deployment settings from their base environment.
+[environments.pr.deploy]
+preDeployCommand = []
