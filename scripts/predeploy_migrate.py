@@ -35,7 +35,7 @@ def read_schema() -> tuple[tuple[str, ...], list[str]]:
 def main() -> int:
     if (
         os.environ.get("RAILWAY_ENVIRONMENT_NAME") != "staging"
-        or os.environ.get("RAILWAY_PROJECT_NAME", "GMV-V3") != "GMV-V3"
+        or os.environ.get("RAILWAY_PROJECT_NAME") != "GMV-V3"
     ):
         print("PROD_DENY", file=sys.stderr)
         return 1
@@ -43,7 +43,7 @@ def main() -> int:
     try:
         # Alembic and driver diagnostics may include connection details.
         subprocess.run(
-            [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"],
+            [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", "0005"],
             cwd=ROOT,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

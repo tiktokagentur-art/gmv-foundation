@@ -69,9 +69,16 @@ def test_staging_upgrades_then_reads_schema(staging, monkeypatch, capsys, projec
     monkeypatch.setattr(predeploy_migrate.subprocess, "run", steps.upgrade)
     monkeypatch.setattr(predeploy_migrate, "read_schema", steps.read_schema)
 
+    if not project_present:
+        assert predeploy_migrate.main() != 0
+        steps.upgrade.assert_not_called()
+        steps.read_schema.assert_not_called()
+        assert capsys.readouterr() == ("", "PROD_DENY\n")
+        return
+
     assert predeploy_migrate.main() == 0
     steps.upgrade.assert_called_once_with(
-        [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", "0005"],
         cwd=predeploy_migrate.ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
