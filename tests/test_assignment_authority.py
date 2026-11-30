@@ -299,7 +299,7 @@ def test_concurrent_claims_admit_only_one(setup, same_item) -> None:
         try:
             return authority.claim(item_id, principal)
         except DomainContractError as exc:
-            return exc.value.code
+            return exc.code
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(claim, "item-3", worker)
