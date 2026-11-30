@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import importlib.util
 import runpy
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -11,7 +13,13 @@ from alembic import context
 from pydantic import SecretStr
 
 from app import config
-from scripts import predeploy_migrate
+
+script_path = Path(__file__).resolve().parents[1] / "scripts" / "predeploy_migrate.py"
+spec = importlib.util.spec_from_file_location("predeploy_migrate", script_path)
+if spec is None or spec.loader is None:
+    raise ImportError(f"Cannot load {script_path}")
+predeploy_migrate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(predeploy_migrate)
 
 
 @pytest.fixture
