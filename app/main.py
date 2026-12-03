@@ -8,6 +8,7 @@ and for an unhandled 500.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -19,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
+from app.assignment_pilot import router as assignment_pilot_router
 from app.auth import require_workload_credential
 from app.config import database_url
 from app.credentials import WorkloadSubject
@@ -40,6 +42,8 @@ def create_app() -> FastAPI:
     application.add_exception_handler(RequestValidationError, _validation_error)
     application.add_exception_handler(DomainContractError, _domain_error)
     application.include_router(portal_router)
+    if os.environ.get("GMV_ASSIGNMENT_PILOT_ENABLED") == "1":
+        application.include_router(assignment_pilot_router)
 
     @application.get("/health")
     def health() -> dict[str, str]:
