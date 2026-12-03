@@ -13,7 +13,7 @@ Prüfung des Vorschlags erlaubt, nimmt den Vorschlag nicht an.
 | --- | --- | --- |
 | [0001](0001-postgresql-on-railway.md) | PostgreSQL auf Railway | Accepted |
 | [0002](0002-python-fastapi.md) | Python / FastAPI | Accepted |
-| [0003](0003-single-assignment-authority.md) | Eine Assignment Authority, ein Eigentümer je Domäne | Accepted |
+| [0003](0003-single-assignment-authority.md) | Eine Assignment Authority, ein Eigentümer je Domäne | Superseded |
 | [0004](0004-branch-protection-codeowners.md) | Branch Protection und CODEOWNERS | Accepted |
 | [0005](0005-railway-environments.md) | Railway-Umgebungen, Regionen, Limits | Accepted |
 | [0006](0006-backup-retention-rpo-rto.md) | Backup-Aufbewahrung, RPO, RTO | Proposed |
@@ -26,6 +26,7 @@ Prüfung des Vorschlags erlaubt, nimmt den Vorschlag nicht an.
 | [0013](0013-repository-visibility-public.md) | Repository-Sichtbarkeit: public | Accepted |
 | [0014](0014-github-moderator-trust-boundary.md) | GitHub Moderator V1, Betriebsmodi und Credential-Isolation | Accepted |
 | [0015](0015-aline-l1-testmandate.md) | Dauerhaftes L1-Testmandat für Aline | Accepted |
+| [0016](0016-native-work-allocation.md) | Operative Arbeitsverteilung und native Schutzfunktionen | Accepted |
 
 ## Offene Entscheidungen
 

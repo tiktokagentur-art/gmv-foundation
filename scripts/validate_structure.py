@@ -76,7 +76,7 @@ REQUIRED_DIRS = (
 ADR_STATUS = {
     "docs/adr/0001-postgresql-on-railway.md": "Accepted",
     "docs/adr/0002-python-fastapi.md": "Accepted",
-    "docs/adr/0003-single-assignment-authority.md": "Accepted",
+    "docs/adr/0003-single-assignment-authority.md": "Superseded",
     "docs/adr/0004-branch-protection-codeowners.md": "Accepted",
     "docs/adr/0005-railway-environments.md": "Accepted",
     "docs/adr/0006-backup-retention-rpo-rto.md": "Proposed",
@@ -89,6 +89,7 @@ ADR_STATUS = {
     "docs/adr/0013-repository-visibility-public.md": "Accepted",
     "docs/adr/0014-github-moderator-trust-boundary.md": "Accepted",
     "docs/adr/0015-aline-l1-testmandate.md": "Accepted",
+    "docs/adr/0016-native-work-allocation.md": "Accepted",
 }
 
 ADR_MARKERS = {
