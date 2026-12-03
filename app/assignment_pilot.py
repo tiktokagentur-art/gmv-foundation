@@ -27,7 +27,9 @@ from app.domain.assignment_authority import (
     WorkerPrincipal,
     WorkItemState,
 )
+from app.domain.errors import DomainContractError
 from app.lifecycle import WorkItemStatus
+from app.logging_config import request_id_context
 
 router = APIRouter(prefix="/v1/assignment-pilot")
 Subject = Annotated[WorkloadSubject, Depends(require_workload_credential)]
@@ -135,9 +137,8 @@ def _row(session: Session, item_id: UUID):
     return row
 
 
-def _worker(subject: WorkloadSubject, mandate: Mandate) -> None:
-    if subject.kind != "worker" or subject.identity_id != mandate.worker_id:
-        raise HTTPException(403)
+def _is_worker(subject: WorkloadSubject, mandate: Mandate) -> bool:
+    return subject.kind == "worker" and subject.identity_id == mandate.worker_id
 
 
 def _wip(session: Session, now: datetime) -> int:
@@ -203,8 +204,8 @@ def readback(item_id: UUID, subject: Subject) -> dict:
     with _transaction() as (session, now):
         row = _row(session, item_id)
         mandate = Mandate.model_validate(row.mandate)
-        if not _operator(subject):
-            _worker(subject, mandate)
+        if not _operator(subject) and not _is_worker(subject, mandate):
+            raise HTTPException(403)
         return _readback(session, now, mandate, row.state)
 
 
@@ -224,59 +225,94 @@ def act(item_id: UUID, action: WorkerAction, subject: Subject) -> dict:
 
 
 def _operate(item_id: UUID, subject: WorkloadSubject, action: WorkerAction | None) -> dict:
+    rejection: HTTPException | DomainContractError
     with _transaction() as (session, now):
         row = _row(session, item_id)
         mandate = Mandate.model_validate(row.mandate)
-        _worker(subject, mandate)
         remaining = mandate.expires_at - now
-        if remaining <= timedelta(0):
-            raise HTTPException(403)
-        key = str(item_id)
-        worker = WorkerPrincipal(str(subject.identity_id))
-        authority = AssignmentAuthority.from_persisted_state(
-            {key: _state(item_id, row.state)},
-            [worker],
-            lease_duration=min(LEASE_DURATION, remaining),
-            clock=lambda: now,
-            wip_limit=WIP_LIMIT,
-        )
-        if action is None:
-            if _wip(session, now) >= WIP_LIMIT:
-                raise HTTPException(409)
-            authority.expire_leases()
-            authority.claim(key, worker)
-        elif action.operation == "result":
-            authority.submit_result(
-                key, worker, action.fencing_token, action.result, failed=action.failed
-            )
+        if not _is_worker(subject, mandate):
+            rejection, reason = HTTPException(403), "wrong_principal"
+        elif remaining <= timedelta(0):
+            rejection, reason = HTTPException(403), "mandate_expired"
+        elif action is None and _wip(session, now) >= WIP_LIMIT:
+            rejection, reason = HTTPException(409), "wip_limit"
         else:
-            operation = {
-                "start": authority.start,
-                "renew": authority.renew,
-                "release": authority.release,
-            }[action.operation]
-            operation(key, worker, action.fencing_token)
-        snapshot = authority.snapshot()
-        state = snapshot.work_items[key]
-        lease_ceiling = min(mandate.expires_at, now + LEASE_DURATION)
-        if state.assignment.expires_at > lease_ceiling:
-            state = state._replace(assignment=state.assignment._replace(expires_at=lease_ceiling))
-        encoded = _serialize(state)
-        session.execute(
-            text("UPDATE assignment_pilot_items SET state = CAST(:state AS jsonb) WHERE id = :id"),
-            {"id": item_id, "state": json.dumps(encoded)},
-        )
-        for event in snapshot.audit_events:
-            _event(
-                session,
-                item_id,
-                UUID(event.worker_id) if event.worker_id is not None else None,
-                event.operation,
-                event.occurred_at,
-                {
-                    "from_status": event.from_status,
-                    "to_status": event.to_status,
-                    "fencing_token": event.fencing_token,
-                },
+            key = str(item_id)
+            worker = WorkerPrincipal(str(subject.identity_id))
+            authority = AssignmentAuthority.from_persisted_state(
+                {key: _state(item_id, row.state)},
+                [worker],
+                lease_duration=min(LEASE_DURATION, remaining),
+                clock=lambda: now,
+                wip_limit=WIP_LIMIT,
             )
-        return _readback(session, now, mandate, encoded)
+            try:
+                if action is None:
+                    authority.expire_leases()
+                    authority.claim(key, worker)
+                elif action.operation == "result":
+                    authority.submit_result(
+                        key, worker, action.fencing_token, action.result, failed=action.failed
+                    )
+                else:
+                    operation = {
+                        "start": authority.start,
+                        "renew": authority.renew,
+                        "release": authority.release,
+                    }[action.operation]
+                    operation(key, worker, action.fencing_token)
+            except DomainContractError as exc:
+                if not 400 <= exc.http_status < 500:
+                    raise
+                rejection, reason = exc, exc.code
+            else:
+                return _persist_success(session, item_id, now, mandate, authority)
+
+        # Only authenticated operations on an existing item reach this audit path.
+        # Let the writer transaction commit the audit alone, before raising the rejection.
+        _event(
+            session,
+            item_id,
+            subject.identity_id,
+            "deny",
+            now,
+            {
+                "attempted_operation": "claim" if action is None else action.operation,
+                "reason": reason,
+                "request_id": request_id_context.get(),
+            },
+        )
+    raise rejection
+
+
+def _persist_success(
+    session: Session,
+    item_id: UUID,
+    now: datetime,
+    mandate: Mandate,
+    authority: AssignmentAuthority,
+) -> dict:
+    snapshot = authority.snapshot()
+    state = snapshot.work_items[str(item_id)]
+    lease_ceiling = min(mandate.expires_at, now + LEASE_DURATION)
+    if state.assignment.expires_at > lease_ceiling:
+        state = state._replace(assignment=state.assignment._replace(expires_at=lease_ceiling))
+    encoded = _serialize(state)
+    session.execute(
+        text("UPDATE assignment_pilot_items SET state = CAST(:state AS jsonb) WHERE id = :id"),
+        {"id": item_id, "state": json.dumps(encoded)},
+    )
+    for event in snapshot.audit_events:
+        _event(
+            session,
+            item_id,
+            UUID(event.worker_id) if event.worker_id is not None else None,
+            event.operation,
+            event.occurred_at,
+            {
+                "from_status": event.from_status,
+                "to_status": event.to_status,
+                "fencing_token": event.fencing_token,
+            },
+        )
+    return _readback(session, now, mandate, encoded)
