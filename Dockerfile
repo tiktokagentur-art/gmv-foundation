@@ -15,6 +15,7 @@ COPY requirements.txt pyproject.toml ./
 COPY app ./app
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY scripts/predeploy_migrate.py ./scripts/predeploy_migrate.py
 COPY web ./web
 
 # Hashes come from requirements.txt. The project itself is installed without

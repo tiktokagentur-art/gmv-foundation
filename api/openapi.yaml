@@ -483,6 +483,24 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
   /v1/portal/campaigns:
+    get:
+      operationId: listPortalCampaigns
+      summary: Fiktive Kampagnen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalCampaignPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalCampaign
       summary: Kampagne für ein fiktives Produkt anlegen
@@ -513,6 +531,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/interests:
+    get:
+      operationId: listPortalInterests
+      summary: Fiktive Interessen an Kampagnen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalInterestPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalInterest
       summary: Interesse an einer Kampagne melden
@@ -543,6 +579,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/sample-requests:
+    get:
+      operationId: listPortalSampleRequests
+      summary: Fiktive Musteranfragen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalSampleRequestPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalSampleRequest
       summary: Ein Muster zur Kampagne anfragen
@@ -573,6 +627,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/decisions:
+    get:
+      operationId: listPortalDecisions
+      summary: Fiktive Entscheidungen zu Musteranfragen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalDecisionPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalDecision
       summary: Über eine Musteranfrage entscheiden
@@ -603,6 +675,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/video-links:
+    get:
+      operationId: listPortalVideoLinks
+      summary: Fiktive Videolinks zu Zusagen lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalVideoLinkPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalVideoLink
       summary: Videolink nach Zusage einreichen
@@ -633,6 +723,24 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /v1/portal/feedback-items:
+    get:
+      operationId: listPortalFeedbackItems
+      summary: Fiktives Feedback zu Videolinks lesen
+      x-required-scope: portal.read
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Eine Seite fiktiver Einträge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalFeedbackItemPage"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createPortalFeedback
       summary: Feedback zum eingereichten Videolink hinterlegen
@@ -1160,6 +1268,231 @@ components:
             - type: string
               minLength: 1
             - type: "null"
+    PortalCampaignPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalCampaign"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalSampleRequestPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalSampleRequest"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalDecisionPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalDecision"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalInterestPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalInterest"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalVideoLinkPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalVideoLink"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalFeedbackItemPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PortalFeedbackItem"
+        next_cursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    PortalCampaign:
+      type: object
+      additionalProperties: false
+      required: [id, product_id, video_format, sample_available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        video_format:
+          type: string
+          enum: [portrait, landscape, square]
+        sample_available:
+          type: boolean
+    PortalSampleRequest:
+      type: object
+      additionalProperties: false
+      required: [id, interest_id, quantity, campaign_id, product_id, decision_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        interest_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        campaign_id:
+          type: string
+          format: uuid
+          description: Kampagne des zugehörigen Interesses.
+        product_id:
+          type: string
+          format: uuid
+          description: Produkt der zugehörigen Kampagne.
+        decision_id:
+          description: Kennung der Entscheidung oder null bei einer offenen Anfrage.
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+    PortalDecision:
+      type: object
+      additionalProperties: false
+      required: [id, sample_request_id, outcome, reason, interest_id, campaign_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sample_request_id:
+          type: string
+          format: uuid
+        outcome:
+          type: string
+          enum: [approved, rejected]
+        reason:
+          type: string
+          minLength: 1
+          description: Fiktive Begründung ohne personenbezogene Angaben.
+        interest_id:
+          type: string
+          format: uuid
+          description: Interesse der zugehörigen Musteranfrage.
+        campaign_id:
+          type: string
+          format: uuid
+          description: Kampagne des zugehörigen Interesses.
+        product_id:
+          type: string
+          format: uuid
+          description: Produkt der zugehörigen Kampagne.
+    PortalInterest:
+      type: object
+      additionalProperties: false
+      required: [id, campaign_id, creator_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaign_id:
+          type: string
+          format: uuid
+        creator_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+    PortalVideoLink:
+      type: object
+      additionalProperties: false
+      required: [id, decision_id, video_url, sample_request_id, campaign_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        decision_id:
+          type: string
+          format: uuid
+        video_url:
+          type: string
+          format: uri
+          pattern: '^https://example[.]invalid/'
+          description: Fiktiver Platzhalterlink.
+        sample_request_id:
+          type: string
+          format: uuid
+        campaign_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+    PortalFeedbackItem:
+      type: object
+      additionalProperties: false
+      required: [id, video_link_id, note, decision_id, campaign_id, product_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        video_link_id:
+          type: string
+          format: uuid
+        note:
+          type: string
+          minLength: 1
+          description: Fiktives Feedback zum Video ohne personenbezogene Angaben.
+        decision_id:
+          type: string
+          format: uuid
+        campaign_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
     PortalCampaignCreate:
       type: object
       additionalProperties: false
