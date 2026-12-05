@@ -1,8 +1,8 @@
 # Datenmodell
 
 Verbindliche Kernentitäten für V1. Das sind Verträge, keine Datenbankmigration.
-Ein Domänenschema der Entitäten unten bleibt unzulässig, bis
-[ADR-0009](adr/0009-migration-compatibility.md) entschieden ist.
+Nach [ADR-0009](adr/0009-migration-compatibility.md) (`Accepted`) darf eine
+Migration des Domänenschemas nur nach expliziter Autorisierung ausgeführt werden.
 Die Tabelle `credentials` aus [ADR-0008](adr/0008-auth-standard.md) ist der
 Workload-Nachweis und keine dieser Entitäten.
 Die Assignment Authority ist genau eine
@@ -148,7 +148,8 @@ Pflichtfeld oder eine geänderte Bedeutung erhöht die Nummer. Leser ignorieren
 unbekannte Felder derselben Nummer. Sie müssen eine höhere Nummer nicht
 verstehen.
 
-Diese Konvention ist der V1-Vertrag. Sie entscheidet nicht
-[ADR-0009](adr/0009-migration-compatibility.md): wie eine Änderung in
-PostgreSQL ausgerollt und zurückgenommen wird, bleibt offen. Bis dahin wird
-kein Domänenschema migriert.
+Diese Konvention ist der V1-Vertrag.
+[ADR-0009](adr/0009-migration-compatibility.md) (`Accepted`) legt die
+Migrationsstandards fest und verlangt eine explizite Autorisierung für die
+Ausführung. Welche Rolle Migrationen ausführen oder Releases auslösen darf,
+bleibt in [ADR-0011](adr/0011-release-rollback-authority.md) offen.
