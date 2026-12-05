@@ -1,9 +1,8 @@
 # ADR-0009: Migration und Kompatibilität
 
-- Status: Proposed
-- Datum: 2026-11-09
-- Überarbeitet: 2026-11-10 (Vorschlag ergänzt, nicht entschieden)
-- Entscheider: offen
+- Status: Accepted
+- Datum: 2026-11-27
+- Entscheider: CEO
 
 ## Kontext
 
@@ -16,12 +15,11 @@ bevor die Infrastructure sie umsetzt.
 Eine Migration ist eine Änderung dieser einen Datenbank, kein paralleles Schema
 mit eigener Wahrheit.
 
-Offen ist, wie Verträge versioniert werden, wie lange eine alte Fassung gilt und
-welches Verfahren eine Datenbankänderung ausrollt. Alembic im Skelett ist nicht
-diese Strategie. [ADR-0002](0002-python-fastapi.md) entscheidet den Stack, nicht
-die Kompatibilität.
+Die Kompatibilitätsstrategie regelt, wie Datenbankänderungen ausgerollt werden und
+wie lange eine abgelöste API-Fassung verfügbar bleibt.
+[ADR-0002](0002-python-fastapi.md) legt den Stack fest.
 
-### Ist-Stand
+### Ausgangsstand des Vorschlags (2026-11-10)
 
 - Das Skelett (GF-006) hat eine Alembic-Revision, die `schema_meta` anlegt.
   GF-008 legt zusätzlich die Tabelle `credentials` an. Das Upgrade fügt nur
@@ -79,61 +77,43 @@ die Kompatibilität.
   24 h laut [Railway Plans](https://docs.railway.com/pricing/plans)). Übermittelt
   vom Head of Engineering, vom CEO nicht bestätigt. NICHT VERIFIZIERT. Ob Overlap
   mit dem Replica-Limit des Plans Free funktioniert, ist NICHT VERIFIZIERT.
-- A2: Kurze Downtime bei Schemaänderungen ist in V1 tragbar. NICHT VERIFIZIERT.
 
 ## Entscheidung
 
-Nicht entschieden. Die Strategie für API-Versionierung, Datenbankmigration und Kompatibilität ist offen.
+Entschieden. Die folgenden sieben Zielstandards gelten gemäß dem
+[CEO-Beschluss CEO-HFT-20261127-01 vom 27.11.2026](https://github.com/tiktokagentur-art/gmv-foundation/issues/164#issuecomment-7207723106)
+auch nach dem Exit-Beschluss CEO-HM-EXIT-20261128-01.
 
-Das Skelett (GF-006) nutzt Alembic, um die Infrastrukturtabelle `schema_meta`
-anzulegen. Das wählt keine Kompatibilitätsstrategie. Ein Domänenschema bleibt
-unzulässig, bis dieses ADR entschieden ist.
+1. Datenbankänderungen folgen Expand/Contract.
+2. Migrationen folgen Roll-forward. Verlorene Daten werden ausschließlich aus
+   einem Backup wiederhergestellt. [ADR-0006](0006-backup-retention-rpo-rto.md)
+   bleibt `Proposed`.
+3. Jede Migrationsausführung erfordert eine explizite Autorisierung. Die
+   Ausführungs- und Release-Rolle bleibt in
+   [ADR-0011](0011-release-rollback-authority.md) offen.
+4. Eine API-Fassung wird mindestens 90 Tage vor ihrer Abschaltung abgekündigt.
+   Die API verwendet dafür `Deprecation` und `Sunset`.
+5. In V1 ist keine Downtime geplant.
+6. In Migrationen gilt ein `lock_timeout` von 5 s.
+7. Für Pre-Deploy gilt ein Timeout von 300 s als Zielstandard. Die
+   Konfiguration des Railway-Werts gehört zur späteren Umsetzung.
 
-### Vorschlag zur Prüfung (keine Entscheidung)
+### Offene technische Validierung
 
-1. Datenbank: nur Expand/Contract. Jede Revision ist mit der vorherigen
-   Anwendungsversion kompatibel. Roll-forward-only: Eine gescheiterte Änderung
-   wird durch eine neue Revision behoben. Datenverlust behebt nur ein Restore
-   ([ADR-0006](0006-backup-retention-rpo-rto.md)).
-2. Ausführung: `alembic upgrade head` als Railway-Pre-Deploy-Command mit
-   gesetztem Timeout. In jeder Migration gilt ein `lock_timeout`. Indizes werden
-   per `CONCURRENTLY` im `autocommit_block()` angelegt, Constraints mit
-   `NOT VALID` und späterer Validierung. Wer eine Migration auslösen darf, regelt
-   [ADR-0011](0011-release-rollback-authority.md).
-3. Umschalten: Healthcheck-Pfad `/ready`, dazu Overlap und Draining, soweit der
-   Plan es erlaubt (A1).
-4. API: Bei `/v1` und `/v2` bleibt es. Eine abgelöste Fassung sendet
-   `Deprecation` und `Sunset`. Die Frist bis zum Sunset ist ein Kandidat, z. B.
-   mindestens 90 Tage, keine Entscheidung.
-5. CI: oasdiff als gepinntes CLI vergleicht `api/openapi.yaml` mit `main`. ERR
-   blockiert. Es werden keine Daten an externe Dienste hochgeladen.
-6. Tests: Ein Test prüft die vorherige Anwendungsversion gegen das neue Schema.
-
-### Zu klären
-
-- ob Migrationen automatisch per Pre-Deploy laufen dürfen oder nur nach Freigabe ([ADR-0011](0011-release-rollback-authority.md))
-- wie lange eine abgelöste API-Fassung weiterläuft und wer den Sunset-Termin setzt
-- ob Roll-forward-only plus Restore genügt oder getestete Downgrades verlangt werden
-- ob in V1 kurze Downtime tragbar ist (A2)
-- Obergrenzen für `lock_timeout` und den Pre-Deploy-Timeout
+Die technische Validierung der Zielstandards steht aus. Dazu gehören die
+Kompatibilität während der Schemaänderung, der Betrieb ohne geplante Downtime
+und das Verhalten bei Erreichen der beiden Timeouts.
 
 ## Konsequenzen
 
 - `schema_meta` ist ein Infrastrukturmarker der einen Datenbank, kein fachlicher Vertrag.
-- Ein Domänenschema oder ein zweites Migrationswerkzeug neben dem Skelett ist ohne dieses ADR nicht zulässig.
 - Kompatibilität ist eine Eigenschaft des Vertrags, nicht ein Verhalten, das jeder Client für sich definiert.
-- Wird der Vorschlag angenommen: Ein App-Rollback
-  ([ADR-0011](0011-release-rollback-authority.md)) bleibt sicher, weil die
-  Vorversion zum aktuellen Schema passt. Während Overlap laufen alte und neue
-  Version kurz parallel gegen dieselbe Datenbank. Das ist kein zweiter
-  Eigentümer, verlangt aber datenbankseitige Absicherung der Zuweisungen
-  ([ADR-0003](0003-single-assignment-authority.md)).
 
 ## Alternativen
 
 | Option | Vorteil | Nachteil |
 | --- | --- | --- |
-| Expand/Contract, Roll-forward-only (Vorschlag) | Rollback der App sicher, keine Downgrade-Pflege | mehr Schritte je Änderung |
+| Expand/Contract, Roll-forward | Schema mit der App-Vorversion vereinbar, keine Downgrade-Pflege | mehr Schritte je Änderung |
 | Downgrade-Skripte je Revision | scheinbar einfacher Rückweg | Datenverlust bei Drop, selten getestet |
 | Migration beim Containerstart | keine Plattformfunktion nötig | jede Replica migriert, Abbruch blockiert den Start |
 | API-Version per Header statt Pfad | feinere Steuerung | widerspricht dem bestehenden `/v1`-Vertrag |
