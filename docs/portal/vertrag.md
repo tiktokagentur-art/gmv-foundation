@@ -6,14 +6,26 @@ Der [OpenAPI-Vertrag](../../api/openapi.yaml) beschreibt die Portal-Schnittstell
 
 Alle Portal-Pfade beginnen mit `/v1/portal/`. `GET /creators`, `GET /sellers` und `GET /products` unter diesem Präfix liefern eine Seite fiktiver Katalogeinträge mit `items` und `next_cursor`. Sie verwenden dieselben Parameter Cursor und Limit wie `/v1/work-items` und `/v1/audit-events`. Ein leerer Bestand ergibt `items: []` und `next_cursor: null`. Produkte sind einem Händler zugeordnet.
 
-| Schritt | Operation unter `/v1/portal` | Eingabe und Bezug |
+Für `GET /campaigns` und `GET /sample-requests` gelten dieselben Regeln für Cursor, Limit und leere Seiten. Die Kampagnenliste enthält Kennung, Produkt, Videoformat und Musterverfügbarkeit. Die Liste der Musteranfragen enthält Kennung, Interesse, Menge, die aus dem Interesse ermittelte Kampagne und deren Produkt. `decision_id` enthält die Kennung der Entscheidung und ist `null`, solange keine Entscheidung vorliegt.
+
+`GET /decisions` erfordert `portal.read` und verwendet dieselben Regeln für Cursor, Limit und leere Seiten. Jeder Eintrag enthält die Kennungen der Entscheidung, der Musteranfrage, des zugehörigen Interesses, der Kampagne und ihres Produkts sowie das Ergebnis (Zusage oder Absage) und die fiktive Begründung.
+
+Für `GET /interests`, `GET /video-links` und `GET /feedback-items` gelten ebenfalls `portal.read` und dieselben Seitenregeln.
+
+- Interessen enthalten ihre Kennung, die Kennungen der Kampagne und des Creators sowie das Produkt der Kampagne.
+- Videolinks enthalten ihre Kennung, die Platzhalter-URL unter `https://example.invalid/` sowie die Kennungen der zusagenden Entscheidung, der Musteranfrage, der Kampagne und ihres Produkts.
+- Feedback enthält seine Kennung, den fiktiven Rückmeldungstext und die Kennungen des Videolinks, seiner Entscheidung, der Kampagne und ihres Produkts.
+
+### Schreibmatrix
+
+| Operation unter `/v1/portal` | Bindungsrolle | Serverseitige Zuordnung |
 | --- | --- | --- |
-| Kampagne | `POST /campaigns` | Produkt-ID, gewünschtes Videoformat und Musterverfügbarkeit |
-| Interesse | `POST /interests` | Kampagnen-ID und Creator-ID |
-| Musteranfrage | `POST /sample-requests` | Interesse-ID und Musteranzahl. Kampagne und Produkt ergeben sich aus dem Interesse |
-| Entscheidung | `POST /decisions` | Musteranfrage-ID, Zusage oder Absage und fiktive Begründung |
-| Videolink | `POST /video-links` | ID der zustimmenden Entscheidung und Platzhalter-URL unter `https://example.invalid/` |
-| Feedback | `POST /feedback-items` | Videolink-ID und fiktive Rückmeldung zum Video |
+| `POST /campaigns` | Händler (`seller`) | Das Produkt aus `product_id` gehört zum gebundenen Händler. |
+| `POST /interests` | Für alle Rollen geschlossen | Einheitlich `404 not_found`, bis die Zuordnung zwischen Creator und Kampagne verfügbar ist ([#219](https://github.com/tiktokagentur-art/gmv-foundation/issues/219)). |
+| `POST /sample-requests` | Creator (`creator`) | Das Interesse aus `interest_id` gehört zum gebundenen Creator. |
+| `POST /decisions` | Händler (`seller`) | Die Musteranfrage aus `sample_request_id` führt über Interesse, Kampagne und Produkt zum gebundenen Händler. |
+| `POST /video-links` | Creator (`creator`) | Die Entscheidung aus `decision_id` führt über Musteranfrage und Interesse zum gebundenen Creator. Nach der Besitzprüfung ist eine Zusage erforderlich. |
+| `POST /feedback-items` | Händler (`seller`) | Der Videolink aus `video_link_id` führt über Entscheidung, Musteranfrage, Interesse, Kampagne und Produkt zum gebundenen Händler. |
 
 Jeder erfolgreiche Schreibschritt gibt die ID der angelegten Ressource zurück. Eine Absage beendet den Ablauf vor dem Videolink.
 
@@ -23,8 +35,14 @@ Der Vertrag verwendet das bestehende Workload-Bearer-Schema `callerCredential`. 
 
 Scopes liegen in der Tabelle `portal_workload_scopes` je Workload-Identität (`credentials.identity_id`, [ADR-0008](../adr/0008-auth-standard.md)). Eine Identität ohne Zeile hat keinen Scope und erhält `403`. Weder Migration noch Seeds vergeben einen Scope. Die Vergabe erfolgt außerhalb der Anwendung durch den Betrieb.
 
-Der `Idempotency-Key` gilt je Workload, Methode und Pfad. Die gespeicherte Erfolgsantwort liegt in `portal_idempotency_keys` (Request-Hash, Status, Antwortkörper) und wird in derselben Transaktion wie die Ressource geschrieben. Derselbe Schlüssel mit demselben Körper liefert die gespeicherte Antwort, auch nach einem Neustart. Ein anderer Körper ergibt `409` `idempotency_conflict`. Fehlerantworten werden nicht gespeichert.
+Für die [lokale Prüfung](testidentitaeten.md) kann die Anwendung eine Workload-Identität serverseitig an einen Händler- oder Creator-Eintrag binden. Die Verzeichnislisten liefern für gebundene Identitäten nur den eigenen Eintrag. Händler sehen Produkte, Kampagnen und Vorgänge zu ihren Produkten. Creator sehen ihre eigenen Interessen und die zugehörigen Vorgänge. Die Pflichtfelder für Region, Datenquelle und Rechtsgrundlage bleiben allgemeine Platzhalter. Die Anfragefelder `name`, `email`, `telefon` und `adresse` sind unzulässig und ergeben `400`.
 
-Fehler verwenden die bestehende Antwort `Error` mit `ErrorBody`. Ein fehlender oder ungültiger Workload-Key ergibt `401`, ein fehlender Scope `403`. Schreiboperationen dokumentieren außerdem `400` für ungültige Eingaben, `404` für unbekannte Referenzen und `409` für Zustandskonflikte, etwa einen Videolink zu einer Absage.
+Die fünf freigegebenen Schreiboperationen ermitteln die Rolle und den Verzeichniseintrag der authentisierten Workload-Identität aus `portal_directory_bindings`. Dafür genügt als Scope `portal.write`. Die Bindung gilt auch für Service-Identitäten und Workloads mit `portal.admin`. IDs im Anfragekörper geben lediglich die zu prüfende Referenz an.
+
+Der `Idempotency-Key` gilt je Workload, Methode und Pfad. Die Erfolgsantwort wird zusammen mit der Ressource in derselben Transaktion in `portal_idempotency_keys` gespeichert. Jeder Wiederholungsversuch prüft die aktuelle Bindung, die Rolle, den Bezug der angefragten Referenz und den Besitz der Ressource aus der gespeicherten Antwort. Erst danach liefert derselbe Körper die gespeicherte `201` oder ein anderer Körper `409 idempotency_conflict`. Abgewiesene Schreibversuche erzeugen weder einen Facheintrag noch einen Idempotenz-Erfolgseintrag.
+
+Fehler verwenden die bestehende Antwort `Error` mit `ErrorBody`. Die Authentisierung liefert `401` bei fehlendem oder ungültigem Workload-Key und `403` bei fehlendem Scope. Ungültige Eingaben ergeben `400`. Bei den fünf freigegebenen Schreiboperationen ergeben eine fehlende Bindung oder eine falsche Bindungsrolle ein einheitliches `403 forbidden`. Fremde und unbekannte Referenzen ergeben dasselbe `404 not_found` mit der Meldung „Nicht gefunden.“. Der Versuch, einen Videolink zu einer eigenen Absage zu erstellen, ergibt `409 invalid_state`.
+
+Nach erfolgreicher Authentisierung, Scope- und Eingabeprüfung liefert `POST /interests` für jede Anfrage dasselbe `404 not_found`. Das gilt für alle Bindungsrollen und bei fehlender Bindung sowie für bekannte und unbekannte IDs. Der Pfad legt keine Einträge an und gibt keine gespeicherten Erfolgsantworten oder Idempotenzkonflikte zurück.
 
 Die Menschenrollen `creator`, `seller` und `admin` sind fachliche Datenwerte ohne Berechtigungswirkung. Der Vertrag definiert weder Login- noch IdP-Endpunkte. Freitext und Bezeichnungen bleiben fiktiv. Personen-, Kontakt- und Preisfelder sind ausgeschlossen.
