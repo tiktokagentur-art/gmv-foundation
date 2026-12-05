@@ -2,8 +2,7 @@
 
 Writes are idempotent per workload, operation and ``Idempotency-Key``. The stored
 response lives in ``portal_idempotency_keys`` and is written in the same
-transaction as the resource, so a replay after a restart or on another instance
-returns the same answer. Same key with another body is ``409 idempotency_conflict``.
+transaction as the resource. A replay returns the same answer after authorization.
 """
 
 from __future__ import annotations
@@ -17,7 +16,21 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import false, insert, select, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    MetaData,
+    Row,
+    Select,
+    String,
+    Table,
+    Uuid,
+    bindparam,
+    false,
+    insert,
+    select,
+    text,
+)
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.selectable import Join
@@ -45,6 +58,15 @@ router = APIRouter(prefix="/v1/portal")
 _IDEMPOTENCY_MAX = 128
 _CONTACT_FIELDS = frozenset({"name", "email", "telefon", "adresse"})
 
+portal_directory_bindings = Table(
+    "portal_directory_bindings",
+    MetaData(),
+    Column("identity_id", Uuid, primary_key=True),
+    Column("role", String, nullable=False),
+    Column("entry_id", Uuid, nullable=False),
+    CheckConstraint("role IN ('seller', 'creator')", name="portal_directory_bindings_role_check"),
+)
+
 
 @dataclass(frozen=True)
 class PortalDirectoryBinding:
@@ -59,8 +81,30 @@ def _read_binding(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.read"))],
 ) -> PortalDirectoryBinding | None:
     _reject_contact_query(request)
-    bindings = getattr(request.app.state, "portal_directory_bindings", {})
-    return bindings.get(subject.identity_id)
+    try:
+        with open_session(_database()) as session:
+            return _lookup_binding(session, subject.identity_id)
+    except SQLAlchemyError as exc:
+        raise _internal() from exc
+
+
+def _lookup_binding(session: Session, identity_id: uuid.UUID) -> PortalDirectoryBinding | None:
+    bindings = portal_directory_bindings.c
+    row = session.execute(
+        select(bindings.role, bindings.entry_id).where(bindings.identity_id == identity_id)
+    ).one_or_none()
+    if row is None or row.role not in ("seller", "creator"):
+        return None
+    return PortalDirectoryBinding(row.role, row.entry_id)
+
+
+def _write_binding(
+    session: Session, subject: WorkloadSubject, role: Literal["seller", "creator"]
+) -> PortalDirectoryBinding:
+    binding = _lookup_binding(session, subject.identity_id)
+    if binding is None or binding.role != role:
+        raise _v1_error(ErrorCode.FORBIDDEN, "Zugriff verweigert.")
+    return binding
 
 
 PortalReader = Annotated[PortalDirectoryBinding | None, Depends(_read_binding)]
@@ -72,6 +116,10 @@ def _v1_error(code: ErrorCode, message: str) -> DomainContractError:
 
 def _internal() -> DomainContractError:
     return _v1_error(ErrorCode.INTERNAL, "Interner Fehler.")
+
+
+def _not_found() -> DomainContractError:
+    return _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
 
 
 def _database():
@@ -114,9 +162,14 @@ def _idempotent_create(
     operation: str,
     key: str,
     payload: BaseModel,
+    role: Literal["seller", "creator"],
+    reference_id: uuid.UUID,
+    resource_reference: Column,
+    owned_references: Select,
     build: Callable[[Session], dict[str, str]],
+    validate_reference: Callable[[Row], None] | None = None,
 ) -> dict[str, str]:
-    """Run ``build`` once per key. A replay returns the stored response.
+    """Authorize the reference and any stored result before handling the key.
 
     An advisory transaction lock serializes concurrent requests with the same key.
     Failures are not stored, so the caller may retry after fixing the cause.
@@ -129,6 +182,17 @@ def _idempotent_create(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"),
                 {"name": lock_name},
             )
+            binding = _write_binding(session, subject, role)
+            owned = owned_references.subquery()
+            parameters = {"entry_id": binding.entry_id}
+            reference = session.execute(
+                select(owned).where(owned.c.id == reference_id), parameters
+            ).one_or_none()
+            if reference is None:
+                raise _not_found()
+            if validate_reference is not None:
+                validate_reference(reference)
+
             stored = session.execute(
                 select(
                     portal_idempotency_keys.c.request_hash,
@@ -140,6 +204,20 @@ def _idempotent_create(
                 )
             ).one_or_none()
             if stored is not None:
+                # Older keys may point to resources outside the current binding.
+                try:
+                    resource_id = uuid.UUID(stored.response_body["id"])
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    raise _not_found() from None
+                resource = resource_reference.table
+                owned_result = session.execute(
+                    select(resource.c.id)
+                    .join(owned, resource_reference == owned.c.id)
+                    .where(resource.c.id == resource_id),
+                    parameters,
+                ).scalar_one_or_none()
+                if owned_result is None:
+                    raise _not_found()
                 if stored.request_hash != digest:
                     raise _v1_error(ErrorCode.IDEMPOTENCY_CONFLICT, "Zustandskonflikt.")
                 return dict(stored.response_body)
@@ -163,10 +241,6 @@ def _idempotent_create(
         raise _v1_error(ErrorCode.INVALID_STATE, "Zustandskonflikt.") from exc
     except SQLAlchemyError as exc:
         raise _internal() from exc
-
-
-def _exists(session: Session, table, row_id: uuid.UUID) -> bool:
-    return session.execute(select(table.c.id).where(table.c.id == row_id)).first() is not None
 
 
 def _visibility_filter(table, binding: PortalDirectoryBinding):
@@ -198,11 +272,11 @@ def _list_page(
             after = uuid.UUID(cursor)
         except ValueError as exc:
             raise _v1_error(ErrorCode.VALIDATION_ERROR, "Ungültige Eingabe.") from exc
+    if binding is None:
+        return {"items": [], "next_cursor": None}
     try:
         with open_session(_database()) as session:
-            stmt = select(table).order_by(table.c.id)
-            if binding is not None:
-                stmt = stmt.where(_visibility_filter(table, binding))
+            stmt = select(table).where(_visibility_filter(table, binding)).order_by(table.c.id)
             if after is not None:
                 stmt = stmt.where(table.c.id > after)
             stmt = stmt.limit(limit + 1)
@@ -219,7 +293,7 @@ def _list_page(
         for name in columns:
             value = row[name]
             item[name] = str(value) if isinstance(value, uuid.UUID) else value
-        if binding is not None and table in (portal_sellers, portal_creators):
+        if table in (portal_sellers, portal_creators):
             item.update(region="Fiktive Testregion", data_source="Fiktives Pilotbeispiel")
         items.append(item)
     return {"items": items, "next_cursor": next_cursor}
@@ -354,8 +428,6 @@ def create_campaign(
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
     def build(session: Session) -> dict[str, str]:
-        if not _exists(session, portal_products, payload.product_id):
-            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
         session.execute(
             insert(portal_campaigns).values(
@@ -372,6 +444,12 @@ def create_campaign(
         operation="POST /v1/portal/campaigns",
         key=idempotency_key,
         payload=payload,
+        role="seller",
+        reference_id=payload.product_id,
+        resource_reference=portal_campaigns.c.product_id,
+        owned_references=select(portal_products.c.id).where(
+            portal_products.c.seller_id == bindparam("entry_id")
+        ),
         build=build,
     )
 
@@ -405,26 +483,8 @@ def create_interest(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def build(session: Session) -> dict[str, str]:
-        if not _exists(session, portal_campaigns, payload.campaign_id):
-            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
-        if not _exists(session, portal_creators, payload.creator_id):
-            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
-        created = uuid.uuid4()
-        session.execute(
-            insert(portal_interests).values(
-                id=created, campaign_id=payload.campaign_id, creator_id=payload.creator_id
-            )
-        )
-        return {"id": str(created)}
-
-    return _idempotent_create(
-        subject=subject,
-        operation="POST /v1/portal/interests",
-        key=idempotency_key,
-        payload=payload,
-        build=build,
-    )
+    # Fail closed until the creator-to-campaign association exists (GH-219).
+    raise _not_found()
 
 
 @router.get("/sample-requests")
@@ -468,8 +528,6 @@ def create_sample_request(
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
     def build(session: Session) -> dict[str, str]:
-        if not _exists(session, portal_interests, payload.interest_id):
-            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
         session.execute(
             insert(portal_sample_requests).values(
@@ -483,6 +541,12 @@ def create_sample_request(
         operation="POST /v1/portal/sample-requests",
         key=idempotency_key,
         payload=payload,
+        role="creator",
+        reference_id=payload.interest_id,
+        resource_reference=portal_sample_requests.c.interest_id,
+        owned_references=select(portal_interests.c.id).where(
+            portal_interests.c.creator_id == bindparam("entry_id")
+        ),
         build=build,
     )
 
@@ -531,6 +595,28 @@ def list_decisions(
     )
 
 
+def _sample_request_context() -> Join:
+    return portal_sample_requests.join(
+        portal_interests, portal_sample_requests.c.interest_id == portal_interests.c.id
+    )
+
+
+def _decision_context() -> Join:
+    return _sample_request_context().join(
+        portal_decisions, portal_decisions.c.sample_request_id == portal_sample_requests.c.id
+    )
+
+
+def _seller_references(reference: Column, context: Join) -> Select:
+    return (
+        select(reference)
+        .select_from(context)
+        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
+        .join(portal_products, portal_campaigns.c.product_id == portal_products.c.id)
+        .where(portal_products.c.seller_id == bindparam("entry_id"))
+    )
+
+
 @router.post("/decisions", status_code=201)
 def create_decision(
     payload: DecisionCreate,
@@ -538,8 +624,6 @@ def create_decision(
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
     def build(session: Session) -> dict[str, str]:
-        if not _exists(session, portal_sample_requests, payload.sample_request_id):
-            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
         session.execute(
             insert(portal_decisions).values(
@@ -556,21 +640,17 @@ def create_decision(
         operation="POST /v1/portal/decisions",
         key=idempotency_key,
         payload=payload,
+        role="seller",
+        reference_id=payload.sample_request_id,
+        resource_reference=portal_decisions.c.sample_request_id,
+        owned_references=_seller_references(portal_sample_requests.c.id, _sample_request_context()),
         build=build,
     )
 
 
 def _video_link_context() -> Join:
-    return (
-        portal_video_links.join(
-            portal_decisions, portal_video_links.c.decision_id == portal_decisions.c.id
-        )
-        .join(
-            portal_sample_requests,
-            portal_decisions.c.sample_request_id == portal_sample_requests.c.id,
-        )
-        .join(portal_interests, portal_sample_requests.c.interest_id == portal_interests.c.id)
-        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
+    return _decision_context().join(
+        portal_video_links, portal_video_links.c.decision_id == portal_decisions.c.id
     )
 
 
@@ -592,6 +672,7 @@ def list_video_links(
             portal_campaigns.c.product_id,
         )
         .select_from(_video_link_context())
+        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
         .subquery()
     )
     return _list_page(
@@ -609,14 +690,11 @@ def create_video_link(
     subject: Annotated[WorkloadSubject, Depends(require_scope("portal.write"))],
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
-    def build(session: Session) -> dict[str, str]:
-        outcome = session.execute(
-            select(portal_decisions.c.outcome).where(portal_decisions.c.id == payload.decision_id)
-        ).scalar_one_or_none()
-        if outcome is None:
-            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
-        if outcome != "approved":
+    def validate_reference(reference: Row) -> None:
+        if reference.outcome != "approved":
             raise _v1_error(ErrorCode.INVALID_STATE, "Zustandskonflikt.")
+
+    def build(session: Session) -> dict[str, str]:
         created = uuid.uuid4()
         session.execute(
             insert(portal_video_links).values(
@@ -633,7 +711,16 @@ def create_video_link(
         operation="POST /v1/portal/video-links",
         key=idempotency_key,
         payload=payload,
+        role="creator",
+        reference_id=payload.decision_id,
+        resource_reference=portal_video_links.c.decision_id,
+        owned_references=(
+            select(portal_decisions.c.id, portal_decisions.c.outcome)
+            .select_from(_decision_context())
+            .where(portal_interests.c.creator_id == bindparam("entry_id"))
+        ),
         build=build,
+        validate_reference=validate_reference,
     )
 
 
@@ -660,6 +747,7 @@ def list_feedback_items(
                 portal_feedback_items.c.video_link_id == portal_video_links.c.id,
             )
         )
+        .join(portal_campaigns, portal_interests.c.campaign_id == portal_campaigns.c.id)
         .subquery()
     )
     return _list_page(
@@ -678,8 +766,6 @@ def create_feedback(
     idempotency_key: Annotated[str, Depends(require_idempotency_key)],
 ) -> dict[str, str]:
     def build(session: Session) -> dict[str, str]:
-        if not _exists(session, portal_video_links, payload.video_link_id):
-            raise _v1_error(ErrorCode.NOT_FOUND, "Nicht gefunden.")
         created = uuid.uuid4()
         session.execute(
             insert(portal_feedback_items).values(
@@ -693,5 +779,9 @@ def create_feedback(
         operation="POST /v1/portal/feedback-items",
         key=idempotency_key,
         payload=payload,
+        role="seller",
+        reference_id=payload.video_link_id,
+        resource_reference=portal_feedback_items.c.video_link_id,
+        owned_references=_seller_references(portal_video_links.c.id, _video_link_context()),
         build=build,
     )

@@ -431,6 +431,50 @@ def test_access_migration_0004_upgrade_and_downgrade(database_url: str) -> None:
         engine.dispose()
 
 
+def test_directory_bindings_migration_0005_upgrade_and_downgrade(database_url: str) -> None:
+    config = Config("alembic.ini")
+    engine = _engine(database_url)
+    table = "portal_directory_bindings"
+    insert_binding = text(
+        "INSERT INTO portal_directory_bindings (identity_id, role, entry_id) "
+        "VALUES (:identity_id, :role, :entry_id)"
+    )
+    binding = {"identity_id": uuid.uuid4(), "role": "seller", "entry_id": uuid.uuid4()}
+    try:
+        command.upgrade(config, "0005")
+        with engine.connect() as connection:
+            assert _columns(connection, table) == ["entry_id", "identity_id", "role"]
+            assert _counts(connection, table) == 0
+        with engine.begin() as connection:
+            connection.execute(insert_binding, binding)
+            connection.execute(
+                insert_binding,
+                {"identity_id": uuid.uuid4(), "role": "creator", "entry_id": uuid.uuid4()},
+            )
+        with pytest.raises(IntegrityError) as duplicate, engine.begin() as connection:
+            connection.execute(insert_binding, {**binding, "role": "creator"})
+        assert _constraint_name(duplicate.value) == "portal_directory_bindings_pkey"
+        with pytest.raises(IntegrityError) as invalid_role, engine.begin() as connection:
+            connection.execute(
+                insert_binding, {**binding, "identity_id": uuid.uuid4(), "role": "admin"}
+            )
+        assert _constraint_name(invalid_role.value) == "portal_directory_bindings_role_check"
+
+        command.downgrade(config, "0004")
+        with engine.connect() as connection:
+            tables = _public_tables(connection)
+            assert table not in tables
+            assert set((*PORTAL_TABLES, *ACCESS_TABLES, "credentials")).issubset(tables)
+        command.upgrade(config, "0005")
+        with engine.connect() as connection:
+            assert _counts(connection, table) == 0
+    finally:
+        command.upgrade(config, "head")
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE portal_directory_bindings"))
+        engine.dispose()
+
+
 def _reject_invalid_access_rows(engine: Engine) -> None:
     identity = uuid.uuid4()
     row = {
