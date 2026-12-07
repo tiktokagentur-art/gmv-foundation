@@ -37,7 +37,7 @@ Kontextaufnahme zählen zur Schätzung; Wartezeiten werden separat erfasst.
 ### Task Readiness Check
 
 Vor jedem neuen Handoff (direkt, manuell oder über Symphony) prüft die
-zuständige Planung/Assignment Authority folgende Informationen:
+zuständige operative Planung im genehmigten Mandat folgende Informationen:
 
 - Eindeutiges Ergebnis, Issue-ID und ggf. Parent-Issue.
 - Größenklasse, Schätzung, expliziter In-Scope und Out-of-Scope.
@@ -48,11 +48,12 @@ zuständige Planung/Assignment Authority folgende Informationen:
 - Risiko, nötige Rechte, erlaubte Umgebung, Rückrollweg.
 - Genehmigte Token-, Kosten- und Laufzeitgrenzen; technisch nicht
   durchsetzbare erforderliche Grenzen blockieren einen Live-Start.
-- Gültiges Assignment, WIP-Prüfung und Ausschluss von Doppelvergabe;
+- Belegter Auftrag durch CEO oder delegierte operative Zuteilung, WIP-Prüfung
+  und Ausschluss von Doppelvergabe;
   für Symphony zusätzlich bestehende Claim-/Lease-/Fencing-Gates.
 
 Fehlende, unbekannte oder widersprüchliche Pflichtinformationen blockieren
-den Handoff. Eine Issue-Markierung ist kein Assignment. Der Check begründet
+den Handoff. Eine Issue-Markierung allein belegt keinen Auftrag. Der Check begründet
 keinen neuen WorkItem-Status und keine zweite Zustandsautorität.
 Bei fehlender Zuweisung bleibt das Paket im Backlog/Hold.
 
@@ -61,7 +62,7 @@ Bei fehlender Zuweisung bleibt das Paket im Backlog/Hold.
 Codex erhält nur den für das Ergebnis erforderlichen Kontext und prüft
 gezielt die betroffenen Dateien. Keine eigenmächtige Scope-Erweiterung.
 Bei größerem Aufwand, fehlender Abhängigkeit oder Budgetgrenze stoppen,
-Evidenz sichern und der Assignment Authority melden. Kein automatischer
+Evidenz sichern und der operativ verantwortlichen Stelle melden. Kein automatischer
 Retry ohne gültige Autorisierung. Ein neuer Versuch verwendet die
 bestehende WorkItem-Identität.
 
@@ -87,8 +88,9 @@ unbekannt kennzeichnen. Danach Größenklassen anhand der Evidenz kalibrieren.
 
 Mehr kleine Issues und explizite Abhängigkeiten, dafür gezieltere
 Kontextaufnahme und klarere Abnahme. Keine künstliche Zerlegung eng
-gekoppelter Änderungen zulasten der Konsistenz. Die bestehende
-Assignment Authority und sämtliche Freigaberegeln bleiben unverändert.
+gekoppelter Änderungen zulasten der Konsistenz. Dieses ADR legt den Zuschnitt von Arbeitspaketen fest, nicht die Organisationsstruktur.
+Die operative Zuteilung folgt GOV-002; bestehende technische Schutz- und
+Freigaberegeln bleiben wirksam, bis ein separat geprüfter Ersatz gilt.
 
 ## Alternativen
 
