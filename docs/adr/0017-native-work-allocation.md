@@ -1,4 +1,4 @@
-# ADR-0016: Operative Arbeitsverteilung und native Schutzfunktionen
+# ADR-0017: Operative Arbeitsverteilung und native Schutzfunktionen
 
 - Status: Accepted
 - Datum: 2026-12-03

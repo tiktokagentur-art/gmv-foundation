@@ -15,7 +15,7 @@ Hierarchie, höhere Ebene gewinnt:
 - [Sicherheit](SECURITY.md): Keine Secrets oder internen Betriebsdetails.
 - [Architektur](docs/ARCHITECTURE.md): Komponenten und Verantwortung.
 - [WorkItem-Lebenszyklus](docs/WORKITEM_LIFECYCLE.md): Zustände und Verträge.
-- [ADR-0016](docs/adr/0016-native-work-allocation.md): operative Zuteilung
+- [ADR-0017](docs/adr/0017-native-work-allocation.md): operative Zuteilung
   und ein Zustandseigentümer je Domäne. Technische Übergangsgates bleiben.
 - [ADR-0004](docs/adr/0004-branch-protection-codeowners.md): Schutz von
   `main`, erforderliche CI-Prüfungen, 0 Approvals.
