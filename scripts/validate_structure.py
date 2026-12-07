@@ -82,7 +82,7 @@ ADR_STATUS = {
     "docs/adr/0006-backup-retention-rpo-rto.md": "Proposed",
     "docs/adr/0007-secret-management.md": "Proposed",
     "docs/adr/0008-auth-standard.md": "Accepted",
-    "docs/adr/0009-migration-compatibility.md": "Proposed",
+    "docs/adr/0009-migration-compatibility.md": "Accepted",
     "docs/adr/0010-slo-alerting-incident.md": "Proposed",
     "docs/adr/0011-release-rollback-authority.md": "Proposed",
     "docs/adr/0012-hosting-region-usa.md": "Accepted",

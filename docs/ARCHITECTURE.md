@@ -131,8 +131,9 @@ Die V1-Verträge stehen in [DATA_MODEL.md](DATA_MODEL.md),
 [WORKITEM_LIFECYCLE.md](WORKITEM_LIFECYCLE.md),
 [IDENTITY_MODEL.md](IDENTITY_MODEL.md) und
 [API_SPECIFICATION.md](API_SPECIFICATION.md). Die Endpunkte sind nicht
-implementiert. Kompatibilität der Datenbankmigration bleibt offen
-([ADR-0009](adr/0009-migration-compatibility.md)).
+implementiert. Der als `Accepted` geführte
+[ADR-0009](adr/0009-migration-compatibility.md) legt die Standards für die
+Kompatibilität von Datenbankmigrationen fest.
 
 ## Ablauf einer Arbeit
 

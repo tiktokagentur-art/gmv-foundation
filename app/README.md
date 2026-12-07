@@ -7,7 +7,7 @@ Python / FastAPI ist beschlossen
 
 | Modul | Aufgabe |
 | --- | --- |
-| `main.py` | `GET /health`, `GET /ready`, `GET /v1/whoami` |
+| `main.py` | `GET /health`, `GET /ready`, `GET /v1/whoami`, statisches Portal unter `/portal` |
 | `auth.py` | FastAPI-Dependency für `Authorization: Bearer` |
 | `credentials.py` | Workload-Keys, SHA-256, CLI `python -m app.credentials` |
 | `errors.py` | V1-`ErrorBody` unter `/v1` |
@@ -15,6 +15,8 @@ Python / FastAPI ist beschlossen
 | `config.py` | `DATABASE_URL` nur aus der Prozessumgebung, gehalten als `SecretStr` |
 | `db.py` | Verbindung und Infrastrukturtabelle `schema_meta` |
 | `logging_config.py` | JSON-Logs, Feld `request_id`, Secrets und Keys werden geschwärzt |
+
+Das Verzeichnis `web/` (Händler-Sicht zuerst, getrennte Creator-Sicht, ehrliche Leerzustände) wird von `main.py` unter `/portal` als `StaticFiles` ausgeliefert. Kein neuer Dienst, keine externen Skripte. `/v1/portal` bleibt die JSON-API.
 
 `GET /health` öffnet keine Datenbank. `GET /ready` antwortet mit 503, wenn die
 Verbindung fehlt oder scheitert. Die Antwort enthält keine Verbindungsdaten.

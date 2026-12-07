@@ -9,6 +9,7 @@ Sie legen keine Infrastruktur an und enthalten keinen Anwendungscode.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Schichten, Zustandsregel, Begriffe |
 | [DATA_MODEL.md](DATA_MODEL.md) | Kernentitäten der V1 |
 | [WORKITEM_LIFECYCLE.md](WORKITEM_LIFECYCLE.md) | Zustände, Übergänge, Lease, Fencing |
+| [control-plane/operating-mode-v1.md](control-plane/operating-mode-v1.md) | Offline-Vertrag für Betriebsmodi, Epoch und Übergänge |
 | [IDENTITY_MODEL.md](IDENTITY_MODEL.md) | Identitäten, Rollen, Autorisierung |
 | [API_SPECIFICATION.md](API_SPECIFICATION.md) | HTTP-Vertrag, Verweis auf OpenAPI |
 | [GOVERNANCE.md](GOVERNANCE.md) | Entscheidungen, Review, Änderung |
@@ -19,6 +20,8 @@ Sie legen keine Infrastruktur an und enthalten keinen Anwendungscode.
 | [symphony/dispatch-gate.md](symphony/dispatch-gate.md) | Symphony Dispatch-Gate: Entwurf, standardmäßig aus |
 | [symphony/sandbox.md](symphony/sandbox.md) | Symphony/Codex-Sandbox: was erzwungen ist, was nicht |
 | [symphony/quota-refresh.md](symphony/quota-refresh.md) | Symphony und Codex: Quota-, Rate-Limit- und Login-Regel (fail-closed) |
+| [symphony/parallel-isolation.md](symphony/parallel-isolation.md) | Symphony parallel: Zustand je Issue, Schreibpfade, Proxy-Regel in run-wave.sh |
+| [knowledge/README.md](knowledge/README.md) | Knowledge Center und Notion-Exit: Zielstruktur, Vorlagen, Prüf- und Abnahmelisten (Entwurf) |
 | [adr/README.md](adr/README.md) | Index der ADRs, einschließlich offener Punkte |
 | [../SECURITY.md](../SECURITY.md) | Secrets, Rechte, Identität, Autorisierung, Audit |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Branch, Pull Request, unabhängige Review |
