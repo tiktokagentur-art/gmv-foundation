@@ -12,6 +12,7 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 .Python
+.venv
 .venv/
 venv/
 env/

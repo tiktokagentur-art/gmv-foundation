@@ -4,6 +4,7 @@ Prüfungen des Skeletts. Sie sind keine zweite Quelle für fachlichen Zustand.
 
 | Test | Was belegt wird |
 | --- | --- |
+| `test_gitignore_venv_symlink.py` | nach einem Klon bleibt der Worktree sauber, auch mit Symlink `.venv` (after_create) |
 | `test_gitleaks_scan.py` | gepinntes gitleaks erkennt ein synthetisches Secret außerhalb des Repos |
 | `test_health.py` | `/health` ohne Datenbank, keine Dotenv-Datei, Settings ohne Klartext |
 | `test_ready.py` | `/ready` gegen PostgreSQL, 503 ohne brauchbare Verbindung, keine Secrets in Antwort oder Log |

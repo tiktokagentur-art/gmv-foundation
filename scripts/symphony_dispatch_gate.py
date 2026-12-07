@@ -648,6 +648,10 @@ KNOWN_WATCHDOG_STOPS = (
     "retry_cycle_scheduled",
     "loop_sessions",
     "max_runtime",
+    # Log-Verzeichnis/-Datei unlesbar: Der Wächter stoppt den Baum fail-closed (Samira,
+    # Review #172, Pflicht c). Gewollter Stopp wie die übrigen; bei unclean_termination
+    # bleibt der Ausgang trotzdem unklar. signal_* und watchdog_exception bleiben unklar.
+    "log_unreadable",
 )
 
 

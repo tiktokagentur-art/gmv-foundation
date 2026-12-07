@@ -745,7 +745,8 @@ class RunVerdictTests(unittest.TestCase):
                            ("retry_cycle_scheduled", 1), ("second_dispatch issue=5", 1),
                            ("second_issue issue=6 first=5", 1), ("max_runtime", 1),
                            ("token_budget_reached total=4700001 stop_at=4700000", 1),
-                           ("loop_sessions sessions=4 max=3", 1)):
+                           ("loop_sessions sessions=4 max=3", 1),
+                           ("log_unreadable", 1)):
             with self.subTest(reason=reason):
                 self.assertIsNone(run_verdict(rc, self.log(self.stop(reason), self.CLEAN)))
 
@@ -757,6 +758,12 @@ class RunVerdictTests(unittest.TestCase):
             "unknown_stop_reason ": (1, [self.stop("child_exited code=-9"), self.CLEAN]),
             "unclean_termination": (1, [self.stop("max_runtime"),
                                         {"watchdog": "terminated", "clean": False}]),
+            "unclean_termination  ": (1, [self.stop("log_unreadable"),
+                                          {"watchdog": "terminated", "clean": False}]),
+            "unknown_stop_reason   ": (1, [self.stop("log_unreadable_extra"), self.CLEAN]),
+            "unknown_stop_reason    ": (1, [self.stop("signal_sigterm"), self.CLEAN]),
+            "unknown_stop_reason     ": (1, [self.stop("watchdog_exception RuntimeError"),
+                                             self.CLEAN]),
         }
         for code, (rc, events) in cases.items():
             with self.subTest(code=code):

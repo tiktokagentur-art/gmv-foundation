@@ -11,7 +11,9 @@ process tree with SIGTERM (SIGKILL after a grace period) as soon as
 - the first agent run has finished (job done, no further cycle),
 - a loop is detectable (more Codex sessions than max_turns, or no progress),
 - the wall-clock limit is reached,
-- token usage cannot be read for too long (fail-closed).
+- token usage cannot be read for too long (fail-closed),
+- the watchdog itself receives SIGTERM/SIGINT/SIGHUP (reason ``signal_sig*``) or hits
+  an unexpected exception after the child was started (``watchdog_exception``).
 
 After stopping it verifies that no process of the tree is left. It never
 prints environment variables, tokens or log payloads; only event codes.
@@ -126,6 +128,8 @@ def alive(pid: int) -> bool:
 def stop_tree(proc: subprocess.Popen, grace: float) -> bool:
     tree = [proc.pid, *descendants(proc.pid)]
     for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5.0)):
+        # Neu gestartete Kinder (Fork zwischen den Runden) nachtragen, damit sie nicht entkommen.
+        tree = list(dict.fromkeys([*tree, *descendants(proc.pid)]))
         for pid in reversed(tree):
             try:
                 os.kill(pid, sig)
@@ -146,37 +150,79 @@ def stop_tree(proc: subprocess.Popen, grace: float) -> bool:
     return not left
 
 
+def _die_with_parent() -> None:
+    """Kind bekommt SIGKILL, wenn der Wächter selbst stirbt (auch bei SIGKILL des Wächters)."""
+    try:
+        import ctypes
+
+        ctypes.CDLL(None, use_errno=True).prctl(1, int(signal.SIGKILL))  # PR_SET_PDEATHSIG
+    except Exception:  # noqa: BLE001 - best effort, nie den Start verhindern
+        pass
+
+
+class LogUnreadable(Exception):
+    """Log path exists but cannot be read; the watchdog must stop fail-closed."""
+
+
 def _log_files(path: Path) -> list[Path]:
-    if path.is_dir():  # disk_log wrap: symphony.log.1, .2, ...
-        return sorted(p for p in path.glob("symphony.log.*") if p.suffix[1:].isdigit())
-    return [path]
+    try:
+        if path.is_dir():  # disk_log wrap: symphony.log.1, .2, ...
+            # Path.glob swallows PermissionError and yields nothing; iterdir does not.
+            return sorted(
+                p for p in path.iterdir()
+                if p.name.startswith("symphony.log.") and p.suffix[1:].isdigit()
+            )
+        return [path]
+    except FileNotFoundError:
+        # Fehlender Pfad bleibt eine Race: tail() überspringt ihn.
+        return [path]
+    except OSError as exc:
+        # PermissionError/OSError an is_dir()/iterdir/stat (Samira, Folge zu PR #171).
+        raise LogUnreadable(str(path)) from exc
 
 
 def tail(path: Path, start_at_end: bool):
     pos: dict[Path, int] = {}
     if start_at_end:
         for f in _log_files(path):
-            pos[f] = f.stat().st_size
+            # Pfad darf beim Start fehlen: Symphony legt disk_log erst nach Prozessstart
+            # an. Ohne diese Prüfung bricht start_at_end mit FileNotFoundError ab
+            # (Host-Lauf #145, 28.11.2026). Fail-closed bleibt über token_readout_missing
+            # bzw. max_runtime, nicht über einen Absturz ohne Verdict.
+            try:
+                if f.exists():
+                    pos[f] = f.stat().st_size
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise LogUnreadable(str(f)) from exc
     bufs: dict[Path, str] = {}
     while True:
         got = False
         for f in _log_files(path):
-            if not f.exists():
+            try:
+                if not f.exists():
+                    continue
+                size = f.stat().st_size
+                p = pos.get(f, 0)
+                if size < p:
+                    p = 0  # rotiert/abgeschnitten
+                if size > p:
+                    with f.open("r", encoding="utf-8", errors="replace") as fh:
+                        fh.seek(p)
+                        bufs[f] = bufs.get(f, "") + fh.read()
+                        pos[f] = fh.tell()
+                    *lines, bufs[f] = bufs[f].split("\n")
+                    got = True
+                    yield from lines
+                else:
+                    pos[f] = p
+            except FileNotFoundError:
                 continue
-            size = f.stat().st_size
-            p = pos.get(f, 0)
-            if size < p:
-                p = 0  # rotiert/abgeschnitten
-            if size > p:
-                with f.open("r", encoding="utf-8", errors="replace") as fh:
-                    fh.seek(p)
-                    bufs[f] = bufs.get(f, "") + fh.read()
-                    pos[f] = fh.tell()
-                *lines, bufs[f] = bufs[f].split("\n")
-                got = True
-                yield from lines
-            else:
-                pos[f] = p
+            except OSError as exc:
+                # PermissionError and other read failures must become a verdict
+                # (Samira, Hinweis zu PR #169, Zeile der Leseschleife).
+                raise LogUnreadable(str(f)) from exc
         if not got:
             yield None
 
@@ -202,50 +248,80 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("no command")
     rules = Rules(args.budget, args.reserve, args.max_sessions)
     args.stdout_file.parent.mkdir(parents=True, exist_ok=True)
-    out = args.stdout_file.open("a", encoding="utf-8")
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            errors="replace", bufsize=1)
-    log("started", pid=proc.pid, stop_at=rules.stop_at)
     reason: list[str] = []
-    last_tokens_seen = [time.time()]
 
-    def read_stdout() -> None:
-        for line in proc.stdout:  # type: ignore[union-attr]
-            out.write(line)
-            out.flush()
-            if TOKENS.search(ANSI.sub("", line)):
-                last_tokens_seen[0] = time.time()
-            r = rules.on_stdout(line)
-            if r and not reason:
-                reason.append(r)
+    def on_signal(signum: int, _frame: object) -> None:
+        # Nur merken; die Hauptschleife stoppt den Baum und schreibt das Verdict.
+        if not reason:
+            reason.append(f"signal_{signal.Signals(signum).name.lower()}")
 
-    threading.Thread(target=read_stdout, daemon=True).start()
-    started = time.time()
-    log_lines = tail(args.log, start_at_end=not args.log_from_start)
-    while not reason:
-        if proc.poll() is not None:
-            reason.append(f"child_exited code={proc.returncode}")
-            break
-        line = next(log_lines)
-        if line is not None:
-            r = rules.on_log(line)
-            if r:
-                reason.append(r)
-            continue
-        now = time.time()
-        if now - started > args.max_runtime:
-            reason.append("max_runtime")
-        elif now - last_tokens_seen[0] > args.no_token_readout:
-            reason.append("token_readout_missing")
-        time.sleep(args.poll)
-    log("stop", reason=reason[0], tokens=rules.tokens, issue=rules.issue,
-        dispatches=rules.dispatches, sessions=rules.sessions)
-    clean = stop_tree(proc, args.grace)
-    log("terminated", clean=clean)
-    out.close()
-    if not clean:
-        return 3
-    return 0 if reason[0].startswith(("first_run_finished", "child_exited code=0")) else 1
+    # Vor dem Start des Kindes installieren: kein Fenster, in dem TERM den Wächter ohne
+    # Verdict beendet und das Kind zurücklässt (Samira, Review #172, Pflicht a).
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, on_signal)
+    out = args.stdout_file.open("a", encoding="utf-8")
+    proc: subprocess.Popen | None = None
+    stop_logged = False
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                errors="replace", bufsize=1, preexec_fn=_die_with_parent)
+        log("started", pid=proc.pid, stop_at=rules.stop_at)
+        last_tokens_seen = [time.time()]
+
+        def read_stdout() -> None:
+            assert proc is not None
+            for line in proc.stdout:  # type: ignore[union-attr]
+                out.write(line)
+                out.flush()
+                if TOKENS.search(ANSI.sub("", line)):
+                    last_tokens_seen[0] = time.time()
+                r = rules.on_stdout(line)
+                if r and not reason:
+                    reason.append(r)
+
+        threading.Thread(target=read_stdout, daemon=True).start()
+        started = time.time()
+        log_lines = tail(args.log, start_at_end=not args.log_from_start)
+        while not reason:
+            if proc.poll() is not None:
+                reason.append(f"child_exited code={proc.returncode}")
+                break
+            try:
+                line = next(log_lines)
+            except LogUnreadable:
+                reason.append("log_unreadable")
+                break
+            if line is not None:
+                r = rules.on_log(line)
+                if r:
+                    reason.append(r)
+                continue
+            now = time.time()
+            if now - started > args.max_runtime:
+                reason.append("max_runtime")
+            elif now - last_tokens_seen[0] > args.no_token_readout:
+                reason.append("token_readout_missing")
+            time.sleep(args.poll)
+        log("stop", reason=reason[0], tokens=rules.tokens, issue=rules.issue,
+            dispatches=rules.dispatches, sessions=rules.sessions)
+        stop_logged = True
+        clean = stop_tree(proc, args.grace)
+        log("terminated", clean=clean)
+        proc = None  # Baum ist verifiziert beendet (oder unclean gemeldet)
+        if not clean:
+            return 3
+        return 0 if reason[0].startswith(("first_run_finished", "child_exited code=0")) else 1
+    finally:
+        # Jeder andere Austritt (Exception, KeyboardInterrupt) nach dem Start des Kindes:
+        # Baum beenden und ein Verdict schreiben. Ohne das bliebe Symphony als Waise zurück.
+        if proc is not None:
+            exc = sys.exc_info()[0]
+            if not stop_logged:
+                log("stop", reason=f"watchdog_exception {exc.__name__ if exc else 'exit'}",
+                    tokens=rules.tokens, issue=rules.issue,
+                    dispatches=rules.dispatches, sessions=rules.sessions)
+            log("terminated", clean=stop_tree(proc, args.grace))
+        out.close()
 
 
 if __name__ == "__main__":

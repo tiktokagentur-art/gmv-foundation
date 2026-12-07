@@ -88,7 +88,8 @@ def test_openapi_v1_errors_statuses_and_paths_match() -> None:
     assert set(schemas["WorkItemStatus"]["enum"]) == {status.value for status in WorkItemStatus}
     assert set(schemas["ErrorCode"]["enum"]) == {code.value for code in ErrorCode}
     assert set(HTTP_STATUS_BY_CODE) == set(ErrorCode)
-    assert set(spec["paths"]) == {
+    portal_paths = {path for path in spec["paths"] if path.startswith("/v1/portal/")}
+    assert set(spec["paths"]) - portal_paths == {
         "/v1/work-items",
         "/v1/work-items/{work_item_id}",
         "/v1/work-items/{work_item_id}/transitions",
@@ -104,10 +105,72 @@ def test_openapi_v1_errors_statuses_and_paths_match() -> None:
         "/v1/audit-events",
         "/v1/whoami",
     }
+    portal_post_paths = {
+        "/v1/portal/campaigns",
+        "/v1/portal/interests",
+        "/v1/portal/sample-requests",
+        "/v1/portal/decisions",
+        "/v1/portal/video-links",
+        "/v1/portal/feedback-items",
+    }
+    assert portal_paths == portal_post_paths | {
+        "/v1/portal/creators",
+        "/v1/portal/sellers",
+        "/v1/portal/products",
+    }
+    idempotency_key = {"$ref": "#/components/parameters/IdempotencyKey"}
+    for path in sorted(portal_post_paths):
+        parameters = spec["paths"][path]["post"].get("parameters", [])
+        assert parameters.count(idempotency_key) == 1, path
     for path_item in spec["paths"].values():
         for method, operation in path_item.items():
             if method in {"get", "post", "patch"}:
                 assert operation["responses"]
+
+
+def test_portal_catalog_lists_use_cursor_limit_and_page_envelope() -> None:
+    spec = yaml.safe_load((ROOT / "api/openapi.yaml").read_text(encoding="utf-8"))
+    schemas = spec["components"]["schemas"]
+    cursor = {"$ref": "#/components/parameters/Cursor"}
+    limit = {"$ref": "#/components/parameters/Limit"}
+    for path, schema_name, item_schema in (
+        ("/v1/portal/creators", "PortalCreatorPage", "PortalCreator"),
+        ("/v1/portal/sellers", "PortalSellerPage", "PortalSeller"),
+        ("/v1/portal/products", "PortalProductPage", "PortalProduct"),
+    ):
+        parameters = spec["paths"][path]["get"].get("parameters", [])
+        assert parameters == [cursor, limit], path
+        page_ref = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"][
+            "schema"
+        ]
+        assert page_ref == {"$ref": f"#/components/schemas/{schema_name}"}, path
+        page = schemas[schema_name]
+        expected_page = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["items", "next_cursor"],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {"$ref": f"#/components/schemas/{item_schema}"},
+                },
+                "next_cursor": {
+                    "anyOf": [
+                        {"type": "string", "minLength": 1},
+                        {"type": "null"},
+                    ]
+                },
+            },
+        }
+        assert page == expected_page, path
+        assert (
+            schemas["WorkItemPage"]["properties"]["next_cursor"]
+            == page["properties"]["next_cursor"]
+        )
+        assert (
+            schemas["AuditEventPage"]["properties"]["next_cursor"]
+            == page["properties"]["next_cursor"]
+        )
 
 
 def _markdown_rows(document: str, heading: str, width: int) -> set[tuple[str, ...]]:

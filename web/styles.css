@@ -1,0 +1,37 @@
+/* Local only. No webfonts, no external assets. */
+:root {
+  color-scheme: light;
+  --fg: #1b1b1b;
+  --muted: #4a4a4a;
+  --bg: #f7f7f5;
+  --card: #fff;
+  --line: #d6d6d0;
+  --accent: #1f4d3a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: system-ui, "Segoe UI", sans-serif;
+  line-height: 1.45;
+  color: var(--fg);
+  background: var(--bg);
+}
+header, main, footer { max-width: 52rem; margin: 0 auto; padding: 1rem 1.25rem; }
+header { padding-top: 1.5rem; }
+nav { display: flex; gap: 1rem; margin: 0.75rem 0 0; }
+nav a { color: var(--accent); }
+nav a[aria-current="page"] { font-weight: 600; text-decoration: none; color: var(--fg); }
+h1, h2 { font-weight: 650; }
+h1 { font-size: 1.6rem; margin: 0; }
+h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+.lead, .note, .empty, footer { color: var(--muted); }
+.note { font-size: 0.95rem; }
+section {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 1rem 1.1rem;
+  margin: 1rem 0;
+}
+.empty { margin: 0; }
+footer { font-size: 0.85rem; padding-bottom: 2rem; }

@@ -11,7 +11,7 @@
 4. Ein Ticket wird erst geschlossen, wenn Ergebnis, Beleg und Abnahme dokumentiert sind.
 5. Erst Fertigstellen, dann neue Arbeit beginnen. WIP-Grenzen gelten für alle Teams und Worker.
 
-Dieser Standard verwendet die Begriffe und Zustände aus [WORKITEM_LIFECYCLE.md](WORKITEM_LIFECYCLE.md). GitHub-Issues sind keine zweite Instanz, die den autoritativen `WorkItem.status` schreibt. Zuweisung, Claim, Lease, Fencing und Zustandsübergänge bleiben bei der Control Plane und ihrer Assignment Authority gemäß [ADR-0003](adr/0003-single-assignment-authority.md).
+Dieser Standard verwendet die Begriffe und Zustände aus [WORKITEM_LIFECYCLE.md](WORKITEM_LIFECYCLE.md). GitHub-Issues sind keine zweite Instanz, die den autoritativen `WorkItem.status` schreibt. Die operative Arbeitsverteilung folgt GOV-002 (CEO-Auftrag oder delegierte Zuteilung durch Aline). Die bestehenden technischen Kontrollen für Claim, Lease, Fencing und Zustandsübergänge bleiben wirksam; dieses Dokument ändert oder aktiviert sie nicht. [ADR-0003](adr/0003-single-assignment-authority.md) dokumentiert die bisherige technische Baseline.
 
 ## 2. Arbeitsebenen
 
@@ -38,7 +38,7 @@ Jedes neue Ticket enthält:
 - **Abhängigkeiten und Risiken:** bekannte Vorarbeiten, externe Dienste, Sicherheit und Datenschutz.
 - **Priorität:** P0 bis P3 mit kurzer Begründung.
 - **Ergebnisbeleg und Abnahme:** erwartete Nachweisart und zuständige Abnahmerolle.
-- **Verantwortung:** benötigte Rolle oder Rückfragenkontakt; die tatsächliche Zuweisung erfolgt über die Assignment Authority.
+- **Verantwortung:** benötigte Rolle oder Rückfragenkontakt; die tatsächliche operative Zuteilung wird im Originalauftrag belegt.
 
 Bei Bugs kommen Reproduktionsschritte, Version/Umgebung, erwartetes und tatsächliches Verhalten sowie Auswirkungen hinzu. Screenshots und Logs dürfen keine Zugangsdaten oder unnötigen personenbezogenen Daten enthalten.
 
@@ -88,7 +88,7 @@ Die Reihenfolge des Backlogs ist sichtbar und begründet. Priorität wird nach W
 | P2 | Begrenzt beeinträchtigt, mit vertretbarem Workaround; geordnet einplanen |
 | P3 | Geringe Auswirkung oder Verbesserung; Backlog und regelmäßige Neubewertung |
 
-Bestehende WIP-Grenzen bleiben maßgeblich: höchstens drei aktive Gruppenprojekte und höchstens drei aktive Projekte je Venture; ein Projektumfang darf sieben Tage nicht überschreiten, bevor er in kleinere Inkremente aufgeteilt wird. Auf Worker-Ebene gilt als Startregel höchstens ein aktives Ticket je Worker. Abweichungen werden mit Grund und Ablaufdatum dokumentiert und dürfen die höheren Projektgrenzen nicht überschreiten.
+Maßgeblich sind die derzeit genehmigten Grenzen für aktive Workstreams, technischen Worker, Budget und Laufzeit. Ein Ticket ändert diese Grenzen nicht. Größere Projektumfänge in abnahmefähige Arbeitspakete zerlegen; bei fehlender Kapazität kein paralleler Start.
 
 ## 7. Ablauf und Statuspflege
 
