@@ -22,6 +22,7 @@ Sie legen keine Infrastruktur an und enthalten keinen Anwendungscode.
 | [symphony/quota-refresh.md](symphony/quota-refresh.md) | Symphony und Codex: Quota-, Rate-Limit- und Login-Regel (fail-closed) |
 | [symphony/parallel-isolation.md](symphony/parallel-isolation.md) | Symphony parallel: Zustand je Issue, Schreibpfade, Proxy-Regel in run-wave.sh |
 | [knowledge/README.md](knowledge/README.md) | Knowledge Center und Notion-Exit: Zielstruktur, Vorlagen, Prüf- und Abnahmelisten (Entwurf) |
+| [PROJECT_TICKET_STANDARD.md](PROJECT_TICKET_STANDARD.md) | Ticket- und Projektmanagement: Pflichtfelder, DoR, DoD |
 | [adr/README.md](adr/README.md) | Index der ADRs, einschließlich offener Punkte |
 | [../SECURITY.md](../SECURITY.md) | Secrets, Rechte, Identität, Autorisierung, Audit |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Branch, Pull Request, unabhängige Review |
