@@ -4,7 +4,6 @@ name: PR triage (advisory)
 # workflow_run executes this file from the default branch, not from PR code.
 on:
   workflow_run:
-    workflows: ["CI"]
     types: [completed]
 
 permissions:
@@ -17,7 +16,7 @@ concurrency:
 jobs:
   triage:
     name: PR triage (advisory)
-    if: github.event.workflow_run.event == 'pull_request'
+    if: github.event.workflow_run.workflow_id == 412386969 && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -39,6 +38,9 @@ jobs:
           token = os.environ["GH_TOKEN"]
           if not token:
               raise SystemExit("Missing read-only GitHub token")
+          if run.get("workflow_id") != 412386969:
+              print("Workflow ID is not the repository CI workflow; skip.")
+              raise SystemExit(0)
           if run.get("event") != "pull_request":
               raise SystemExit("Skip: source workflow was not a pull_request event")
 
