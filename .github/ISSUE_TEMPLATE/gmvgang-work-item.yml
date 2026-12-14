@@ -26,7 +26,7 @@ body:
     id: bugdetails
     attributes:
       label: Bugdetails (bei anderen Arbeitstypen "Nicht zutreffend" eintragen)
-      description: Bei Bugs verpflichtend: Reproduktionsschritte, Version/Umgebung, erwartetes Verhalten, tatsächliches Verhalten und Auswirkungen. Keine Secrets oder sensiblen Daten.
+      description: Bei gewöhnlichen Bugs verpflichtend: Reproduktionsschritte, Version/Umgebung, erwartetes und tatsächliches Verhalten sowie Auswirkungen. Bei vermuteter Sicherheitslücke dieses öffentliche Formular nicht verwenden und keine technischen Details veröffentlichen; SECURITY.md nennt den Erstkontakt mit den Repository-Eigentümern über GitHub ohne technische Details. Keine Secrets oder sensiblen Daten.
       placeholder: |
         Reproduktionsschritte:
         Version / Umgebung:
