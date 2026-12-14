@@ -44,7 +44,10 @@ jobs:
 
           associations = run.get("pull_requests")
           if not isinstance(associations, list) or not associations:
-              raise SystemExit("No PR association supplied by GitHub; skip rather than guess")
+              with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as output:
+                  output.write("No PR association supplied by GitHub; triage skipped without guessing.\\n")
+              print("No PR association supplied by GitHub; triage skipped.")
+              raise SystemExit(0)
           expected_head = run.get("head_sha")
           if not isinstance(expected_head, str) or not expected_head:
               raise SystemExit("Missing workflow head SHA")
