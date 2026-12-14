@@ -6,7 +6,8 @@ body:
       value: |
         Maßgeblich ist [GMVGANG-Standard für Tickets und Projekte V1](../../docs/PROJECT_TICKET_STANDARD.md).
         Dieses Repository ist öffentlich: keine Secrets, Zugangsdaten, internen Betriebsdetails oder echten Kunden-, Händler-, Creator- oder Personendaten eintragen.
-        Die Vorlage erzeugt keine Zuweisung. Zuweisung und Statusübergänge bleiben bei der Assignment Authority.
+        Sicherheitslücken nicht in öffentlichen Issues oder Pull Requests beschreiben. Bis ein vertraulicher Meldeweg festgelegt ist, die Repository-Eigentümer über GitHub kontaktieren; der Erstkontakt enthält keine technischen Details, Logs oder Zugangsdaten (siehe SECURITY.md).
+        Dieses Formular erzeugt keine Zuweisung. Die operative Zuteilung folgt GOV-002; die autoritative WorkItem-Zustandsmaschine bleibt unverändert.
   - type: dropdown
     id: arbeitstyp
     attributes:
@@ -106,7 +107,7 @@ body:
     id: verantwortungsrolle
     attributes:
       label: Verantwortliche Rolle / Rückfragenkontakt
-      description: Falls bekannt die Rolle nennen. Die verbindliche Zuweisung erfolgt separat durch die Assignment Authority.
+      description: Falls bekannt die Rolle nennen. Die verbindliche operative Zuteilung erfolgt nach GOV-002.
       placeholder: "Rolle, keine unnötigen personenbezogenen Daten"
     validations:
       required: false
