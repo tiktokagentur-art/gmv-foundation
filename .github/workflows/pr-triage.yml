@@ -1,24 +1,27 @@
 name: PR triage (advisory)
 
+# This workflow is deliberately triggered only after CI completes.
+# workflow_run executes this file from the default branch, not from PR code.
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, edited, ready_for_review]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
 
-# Metadata review only: no checkout of untrusted PR code, no write permissions.
 permissions:
   pull-requests: read
 
 concurrency:
-  group: pr-triage-${{ github.event.pull_request.number }}
+  group: pr-triage-${{ github.event.workflow_run.id }}
   cancel-in-progress: true
 
 jobs:
   triage:
     name: PR triage (advisory)
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Inspect PR metadata and changed filenames
+      - name: Inspect associated PR metadata and changed paths
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -31,17 +34,22 @@ jobs:
           from urllib.request import Request, urlopen
 
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-          pr = event["pull_request"]
-          number = int(pr["number"])
+          run = event["workflow_run"]
           repo = os.environ["GITHUB_REPOSITORY"]
           token = os.environ["GH_TOKEN"]
           if not token:
               raise SystemExit("Missing read-only GitHub token")
+          if run.get("event") != "pull_request":
+              raise SystemExit("Skip: source workflow was not a pull_request event")
 
-          changed_paths = []
-          changed_file_count = 0
-          for page in range(1, 31):
-              url = f"https://api.github.com/repos/{repo}/pulls/{number}/files?per_page=100&page={page}"
+          associations = run.get("pull_requests")
+          if not isinstance(associations, list) or not associations:
+              raise SystemExit("No PR association supplied by GitHub; skip rather than guess")
+          expected_head = run.get("head_sha")
+          if not isinstance(expected_head, str) or not expected_head:
+              raise SystemExit("Missing workflow head SHA")
+
+          def github_get(url):
               req = Request(
                   url,
                   headers={
@@ -51,62 +59,84 @@ jobs:
                   },
               )
               with urlopen(req, timeout=15) as response:
-                  payload = json.load(response)
-              if not isinstance(payload, list):
-                  raise SystemExit("Unexpected GitHub file-list response")
-              for item in payload:
-                  if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
-                      raise SystemExit("Unexpected changed-file entry")
-                  changed_file_count += 1
-                  current_path = item["filename"].replace("\r", " ").replace("\n", " ")
-                  changed_paths.append(current_path)
-                  previous_path = item.get("previous_filename")
-                  if previous_path is not None:
-                      if not isinstance(previous_path, str):
-                          raise SystemExit("Unexpected previous filename in changed-file entry")
-                      changed_paths.append(previous_path.replace("\r", " ").replace("\n", " "))
-              if len(payload) < 100:
-                  break
+                  return json.load(response)
 
-          changed_paths = sorted(set(changed_paths))
-          critical_exact = {
-              ".github/CODEOWNERS",
-              "SECURITY.md",
-              "Dockerfile",
-              "docs/GOVERNANCE.md",
-              "scripts/gitleaks_scan.py",
-          }
-          sensitive = sorted(
-              path for path in changed_paths
-              if path.startswith((".github/workflows/", "docs/adr/", "app/credentials"))
-              or path in critical_exact
-              or path.endswith((".env", ".pem", ".key"))
-          )
-          md = [
-              "## GITHUB-AUTO-001 · PR triage (advisory)",
-              "",
-              f"- PR: #{number}; draft: {bool(pr.get('draft'))}",
-              f"- Changed files inspected: {changed_file_count}",
-              f"- Current and previous paths inspected: {len(changed_paths)}",
-              "- Existing required CI checks remain: Lint and structure, Backend, Image.",
-              "- No approval, merge, comment, code modification, secret access or deployment was performed.",
-              "- AI review and automated fixes are **not enabled** (separate provider, security and cost gates).",
-          ]
-          if not str(pr.get("body") or "").strip():
-              md.append("- PR description is empty: author should add scope, tests and risks.")
-          if sensitive:
-              md.extend(["", "### Security-sensitive paths – independent review needed"])
-              md.extend(f"- `{path.replace(chr(96), chr(39))}`" for path in sensitive[:30])
-              if len(sensitive) > 30:
-                  md.append(f"- … and {len(sensitive) - 30} further paths.")
-              print("::warning title=PR review needed::Security-sensitive current or previous file paths changed.")
-          else:
-              md.extend(["", "No pre-classified security-sensitive paths were found. This is not a security approval."])
-          if changed_file_count == 3000:
-              md.append("- WARNING: GitHub limits changed-file listings to 3000 files; manual completeness check required.")
-              print("::warning title=PR file limit::Changed-file listing reached GitHub's 3000-file limit.")
-          summary = "\n".join(md) + "\n"
+          summaries = []
+          for association in associations:
+              number = association.get("number") if isinstance(association, dict) else None
+              if not isinstance(number, int) or number <= 0:
+                  raise SystemExit("Malformed PR association; fail closed")
+              pr = github_get(f"https://api.github.com/repos/{repo}/pulls/{number}")
+              if pr.get("state") != "open":
+                  summaries.append(f"PR #{number}: skipped (not open).")
+                  continue
+              if pr.get("base", {}).get("repo", {}).get("full_name") != repo:
+                  raise SystemExit(f"PR #{number}: base repository mismatch")
+              if pr.get("head", {}).get("sha") != expected_head:
+                  summaries.append(f"PR #{number}: skipped (head SHA no longer matches CI run).")
+                  continue
+
+              changed_paths = []
+              changed_file_count = 0
+              for page in range(1, 31):
+                  url = f"https://api.github.com/repos/{repo}/pulls/{number}/files?per_page=100&page={page}"
+                  payload = github_get(url)
+                  if not isinstance(payload, list):
+                      raise SystemExit("Unexpected GitHub file-list response")
+                  for item in payload:
+                      if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
+                          raise SystemExit("Unexpected changed-file entry")
+                      changed_file_count += 1
+                      current_path = item["filename"].replace("\r", " ").replace("\n", " ")
+                      changed_paths.append(current_path)
+                      previous_path = item.get("previous_filename")
+                      if previous_path is not None:
+                          if not isinstance(previous_path, str):
+                              raise SystemExit("Unexpected previous filename; fail closed")
+                          changed_paths.append(previous_path.replace("\r", " ").replace("\n", " "))
+                  if len(payload) < 100:
+                      break
+
+              changed_paths = sorted(set(changed_paths))
+              critical_exact = {
+                  ".github/CODEOWNERS",
+                  "SECURITY.md",
+                  "Dockerfile",
+                  "docs/GOVERNANCE.md",
+                  "scripts/gitleaks_scan.py",
+              }
+              sensitive = sorted(
+                  path for path in changed_paths
+                  if path.startswith((".github/workflows/", "docs/adr/", "app/credentials"))
+                  or path in critical_exact
+                  or path.endswith((".env", ".pem", ".key"))
+              )
+              lines = [
+                  f"### PR #{number} · advisory triage",
+                  f"- CI source head: `{expected_head[:12]}`",
+                  f"- Changed files inspected: {changed_file_count}",
+                  f"- Current and previous paths inspected: {len(changed_paths)}",
+                  "- No PR code was checked out or executed by this workflow.",
+                  "- No approval, merge, comment, code modification, secret access or deployment was performed.",
+                  "- AI review and automated fixes are not enabled.",
+              ]
+              if not str(pr.get("body") or "").strip():
+                  lines.append("- PR description is empty: add scope, tests and risks.")
+              if sensitive:
+                  lines.append("- Security-sensitive paths:")
+                  lines.extend(f"  - `{path.replace(chr(96), chr(39))}`" for path in sensitive[:30])
+                  if len(sensitive) > 30:
+                      lines.append(f"  - … and {len(sensitive) - 30} further paths.")
+                  print(f"::warning title=PR #{number} review needed::Security-sensitive current or previous file paths changed.")
+              else:
+                  lines.append("- No pre-classified security-sensitive paths found; this is not a security approval.")
+              if changed_file_count == 3000:
+                  lines.append("- WARNING: GitHub's 3000-file listing limit was reached; completeness is not established.")
+                  print(f"::warning title=PR #{number} file limit::Changed-file listing reached GitHub's 3000-file limit.")
+              summaries.append("\n".join(lines))
+
+          summary = "\n\n".join(summaries) + "\n"
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as output:
               output.write(summary)
-          print("Read-only PR triage completed. No merge or approval performed.")
+          print("Read-only PR triage completed from trusted default-branch workflow code.")
           PY
