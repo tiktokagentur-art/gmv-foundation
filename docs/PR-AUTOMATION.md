@@ -17,13 +17,16 @@ Die Triage trifft keine Freigabe- oder Merge-Entscheidung.
 
 ### Vertrauensgrenze
 
-- Trigger ist `workflow_run` nach Abschluss des bestehenden CI-Workflows.
+- Trigger ist `workflow_run`; die Ausführung wird anhand der stabilen GitHub-
+  Workflow-ID des bestehenden CI-Workflows (`412386969`) gefiltert, nicht anhand
+  seines frei änderbaren Anzeigenamens.
 - Der tokenhaltige Job läuft aus der Default-Branch-Version.
 - Berechtigung: ausschließlich `pull-requests: read`.
 - Kein `pull_request`-Tokenjob und kein `pull_request_target`.
 - Kein Checkout, keine PR-Artefakte und keine Ausführung von PR-Code.
 - PR-Zuordnung, Basis-Repository, offener Status und Head-SHA werden geprüft.
-- Bei fehlender Zuordnung wird ohne Raten übersprungen.
+- Bei fehlender Zuordnung wird ohne Raten übersprungen. Wird der CI-Workflow
+  gelöscht und neu angelegt, muss die gespeicherte Workflow-ID aktualisiert werden.
 - Aktuelle und vorherige Pfade werden bei Umbenennungen berücksichtigt.
 - Fehlerhafte Dateimetadaten brechen die Auswertung ab.
 - Die GitHub-Grenze von 3.000 Dateien wird als unvollständig ausgewiesen.
