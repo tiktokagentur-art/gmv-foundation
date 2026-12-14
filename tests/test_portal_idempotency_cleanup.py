@@ -63,7 +63,7 @@ def test_cleanup_defaults_to_dry_run_and_keeps_all_rows(cleanup_session: Session
 def test_apply_deletes_only_rows_strictly_older_than_cutoff(
     cleanup_session: Session,
 ) -> None:
-    now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 14, tzinfo=UTC)
     _insert(cleanup_session, "old", now - timedelta(days=8))
     _insert(cleanup_session, "boundary", now - timedelta(days=7))
     _insert(cleanup_session, "recent", now - timedelta(days=1))
