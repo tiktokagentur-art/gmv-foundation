@@ -1,5 +1,7 @@
 # Abteilungszentrale Finance & Administration
 
+**Status: RETIRED — unbestätigter Platzhalter; nicht operativ verwenden.**
+
 Abteilungs-ID `DEP-13`. Erstellt aus [der Vorlage](../templates/department.md).
 Alle Werte sind Platzhalter, bis die Leitung sie mit Quelle bestätigt (#82).
 
@@ -12,11 +14,8 @@ area: departments
 doc_type: department
 owner: "[PLATZHALTER: Leitungsrolle / GMV-VE-XXX]"
 version: "0.1.0"
-status: entwurf
-sources:
-  - system: notion
-    source_ref: "[PLATZHALTER: Verweis aus Inventur #81, nur im privaten Repo]"
-    retrieved: JJJJ-MM-TT
+status: retired
+sources: []
 references: []
 acceptance:
   reviewed_by: "[PLATZHALTER: Rolle]"
