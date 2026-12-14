@@ -1,26 +1,22 @@
-# Abteilungszentralen (#82)
+# Historische Abteilungs-Platzhalter (stillgelegt)
 
-14 Abteilungsvorlagen nach [templates/department.md](../templates/department.md),
-entsprechend dem Mitarbeiterregister (Festlegung der Koordination vom
-29.11.2026). Die Zahl zwölf aus #82 ist veraltet. Die Liste wird gegen die
-Inventur #81 abgeglichen. Vorlagen nennen nur Rollen, keine Personen.
+**Status: RETIRED.** Die folgenden 14 Dateien wurden im früheren Notion-V2-Programm als Vorlagen angelegt. Sie sind nicht fachlich bestätigt und keine aktiven Abteilungs- oder Mitarbeiterregister.
 
-| ID | Abteilung | Bereich | Fachabnahme Leitung | Abgleich Inventur #81 |
-| --- | --- | --- | --- | --- |
-| DEP-01 | [Geschäftsführung/CEO-Büro](01-executive-office.md) | 2 | offen | UNKNOWN |
-| DEP-02 | [Product & Engineering](02-product-engineering.md) | 2 | offen | UNKNOWN |
-| DEP-03 | [GMVGANG Portal](03-gmvgang-portal.md) | 2 | offen | UNKNOWN |
-| DEP-04 | [Plattform & Agenturpartner](04-platform-agency-partners.md) | 2 | offen | UNKNOWN |
-| DEP-05 | [Sales & Partnerships](05-sales-partnerships.md) | 2 | offen | UNKNOWN |
-| DEP-06 | [Seller Services](06-seller-services.md) | 2 | offen | UNKNOWN |
-| DEP-07 | [Creator & Live Commerce](07-creator-live-commerce.md) | 2 | offen | UNKNOWN |
-| DEP-08 | [Content Factory & Produktion](08-content-factory-production.md) | 2 | offen | UNKNOWN |
-| DEP-09 | [Marketing, Marke & Kommunikation](09-marketing-brand-communications.md) | 2 | offen | UNKNOWN |
-| DEP-10 | [Operations & Customer Success](10-operations-customer-success.md) | 2 | offen | UNKNOWN |
-| DEP-11 | [Legal & Compliance](11-legal-compliance.md) | 2 | offen | UNKNOWN |
-| DEP-12 | [Information Security & Audit](12-information-security-audit.md) | 2 | offen | UNKNOWN |
-| DEP-13 | [Finance & Administration](13-finance-administration.md) | 2 | offen | UNKNOWN |
-| DEP-14 | [People & Agent Workforce](14-people-agent-workforce.md) | 2 | offen | UNKNOWN |
+| ID | Historischer Platzhalter |
+| --- | --- |
+| DEP-01 | Geschäftsführung/CEO-Büro |
+| DEP-02 | Product & Engineering |
+| DEP-03 | GMVGANG Portal |
+| DEP-04 | Plattform & Agenturpartner |
+| DEP-05 | Sales & Partnerships |
+| DEP-06 | Seller Services |
+| DEP-07 | Creator & Live Commerce |
+| DEP-08 | Content Factory & Produktion |
+| DEP-09 | Marketing, Marke & Kommunikation |
+| DEP-10 | Operations & Customer Success |
+| DEP-11 | Legal & Compliance |
+| DEP-12 | Information Security & Audit |
+| DEP-13 | Finance & Administration |
+| DEP-14 | People & Agent Workforce |
 
-`UNKNOWN` zählt nicht als bestanden. Eine Fachabnahme wird mit Datum,
-Rolle und Nachweis im Metadatenblock der jeweiligen Datei eingetragen.
+Alle Inhalte sind Platzhalter und UNKNOWN. Diese Liste ist keine Bestätigung der heutigen Organisationsstruktur. Keine Rollen, Personen, Mandate, Prozesse oder KPIs daraus ableiten. Verbindliche Informationen müssen aus dem jeweils zuständigen aktuellen GitHub-Repository und einem gültigen Auftrag stammen.
