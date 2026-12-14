@@ -122,3 +122,12 @@ Für Workloads gilt die Zeile API-Keys. Ein IdP ist nicht gewählt.
 - [../IDENTITY_MODEL.md](../IDENTITY_MODEL.md)
 - [../../SECURITY.md](../../SECURITY.md)
 - [../../api/openapi.yaml](../../api/openapi.yaml)
+
+
+### Zuweisung von Portal-Scopes
+
+- Für nicht-fiktive Workload-Identitäten darf ausschließlich der CEO Petrus eine Scope-Zuweisung oder einen Scope-Entzug ausdrücklich freigeben. Die Freigabe muss vor der Änderung dokumentiert sein.
+- Die Anwendung liest die in `portal_workload_scopes` gespeicherten Scopes ausschließlich zur Autorisierung. Sie vergibt und entzieht keine Scopes selbst.
+- Eine fehlende Scope-Zeile bedeutet verweigerten Zugriff. Migrationen und Seeds enthalten keine Scope-Zuweisungen für reale Identitäten.
+- `portal.admin`, `portal.read` und `portal.write` sind unabhängige Scopes. `portal.admin` ersetzt weder Lese- noch Schreibberechtigung.
+- Test-Helfer dürfen ausschließlich mit fiktiven Identitäten und synthetischen Daten verwendet werden. Sie sind kein betrieblicher Vergabeweg.
