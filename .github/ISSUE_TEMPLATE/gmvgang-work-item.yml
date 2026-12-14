@@ -23,6 +23,21 @@ body:
     validations:
       required: true
   - type: textarea
+    id: bugdetails
+    attributes:
+      label: Bugdetails (bei anderen Arbeitstypen "Nicht zutreffend" eintragen)
+      description: Bei Bugs verpflichtend: Reproduktionsschritte, Version/Umgebung, erwartetes Verhalten, tatsächliches Verhalten und Auswirkungen. Keine Secrets oder sensiblen Daten.
+      placeholder: |
+        Reproduktionsschritte:
+        Version / Umgebung:
+        Erwartetes Verhalten:
+        Tatsächliches Verhalten:
+        Auswirkungen:
+      value: |
+        Nicht zutreffend
+    validations:
+      required: true
+  - type: textarea
     id: kontext_nutzen
     attributes:
       label: Kontext und Nutzen
@@ -61,6 +76,14 @@ body:
         - P1 - Hoch
         - P2 - Mittel
         - P3 - Niedrig
+    validations:
+      required: true
+  - type: textarea
+    id: prioritaetsbegruendung
+    attributes:
+      label: Begründung der vorgeschlagenen Priorität
+      description: Kurz Wirkung, Risiko, Dringlichkeit und gegebenenfalls Workaround begründen.
+      placeholder: "Warum ist diese Priorität angemessen?"
     validations:
       required: true
   - type: dropdown
