@@ -39,7 +39,8 @@ jobs:
           if not token:
               raise SystemExit("Missing read-only GitHub token")
 
-          filenames = []
+          changed_paths = []
+          changed_file_count = 0
           for page in range(1, 31):
               url = f"https://api.github.com/repos/{repo}/pulls/{number}/files?per_page=100&page={page}"
               req = Request(
@@ -57,10 +58,18 @@ jobs:
               for item in payload:
                   if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
                       raise SystemExit("Unexpected changed-file entry")
-                  filenames.append(item["filename"].replace("\r", " ").replace("\n", " "))
+                  changed_file_count += 1
+                  current_path = item["filename"].replace("\r", " ").replace("\n", " ")
+                  changed_paths.append(current_path)
+                  previous_path = item.get("previous_filename")
+                  if previous_path is not None:
+                      if not isinstance(previous_path, str):
+                          raise SystemExit("Unexpected previous filename in changed-file entry")
+                      changed_paths.append(previous_path.replace("\r", " ").replace("\n", " "))
               if len(payload) < 100:
                   break
 
+          changed_paths = sorted(set(changed_paths))
           critical_exact = {
               ".github/CODEOWNERS",
               "SECURITY.md",
@@ -69,7 +78,7 @@ jobs:
               "scripts/gitleaks_scan.py",
           }
           sensitive = sorted(
-              path for path in filenames
+              path for path in changed_paths
               if path.startswith((".github/workflows/", "docs/adr/", "app/credentials"))
               or path in critical_exact
               or path.endswith((".env", ".pem", ".key"))
@@ -78,7 +87,8 @@ jobs:
               "## GITHUB-AUTO-001 · PR triage (advisory)",
               "",
               f"- PR: #{number}; draft: {bool(pr.get('draft'))}",
-              f"- Changed files inspected: {len(filenames)}",
+              f"- Changed files inspected: {changed_file_count}",
+              f"- Current and previous paths inspected: {len(changed_paths)}",
               "- Existing required CI checks remain: Lint and structure, Backend, Image.",
               "- No approval, merge, comment, code modification, secret access or deployment was performed.",
               "- AI review and automated fixes are **not enabled** (separate provider, security and cost gates).",
@@ -90,10 +100,10 @@ jobs:
               md.extend(f"- `{path.replace(chr(96), chr(39))}`" for path in sensitive[:30])
               if len(sensitive) > 30:
                   md.append(f"- … and {len(sensitive) - 30} further paths.")
-              print("::warning title=PR review needed::Security-sensitive files changed; independent review required.")
+              print("::warning title=PR review needed::Security-sensitive current or previous file paths changed.")
           else:
               md.extend(["", "No pre-classified security-sensitive paths were found. This is not a security approval."])
-          if len(filenames) == 3000:
+          if changed_file_count == 3000:
               md.append("- WARNING: GitHub limits changed-file listings to 3000 files; manual completeness check required.")
               print("::warning title=PR file limit::Changed-file listing reached GitHub's 3000-file limit.")
           summary = "\n".join(md) + "\n"
