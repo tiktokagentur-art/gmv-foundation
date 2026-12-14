@@ -18,7 +18,7 @@ def cleanup_session():
         connection.execute(
             text(
                 "CREATE TABLE portal_idempotency_keys "
-                "(id TEXT PRIMARY KEY, created_at TEXT NOT NULL)"
+                "(id TEXT PRIMARY KEY, created_at DATETIME NOT NULL)"
             )
         )
     with Session(engine) as session:
@@ -32,7 +32,10 @@ def _insert(session: Session, record_id: str, created_at: datetime) -> None:
             "INSERT INTO portal_idempotency_keys (id, created_at) "
             "VALUES (:id, :created_at)"
         ),
-        {"id": record_id, "created_at": created_at.isoformat()},
+        {
+            "id": record_id,
+            "created_at": created_at.strftime("%Y-%m-%d %H:%M:%S.%f"),
+        },
     )
     session.commit()
 
