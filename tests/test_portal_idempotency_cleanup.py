@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -44,7 +44,7 @@ def _count(session: Session) -> int:
 
 
 def test_cleanup_defaults_to_dry_run_and_keeps_all_rows(cleanup_session: Session) -> None:
-    now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 14, tzinfo=UTC)
     _insert(cleanup_session, "old", now - timedelta(days=8))
     _insert(cleanup_session, "boundary", now - timedelta(days=7))
     _insert(cleanup_session, "recent", now - timedelta(days=1))
