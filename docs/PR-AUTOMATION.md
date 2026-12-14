@@ -8,7 +8,7 @@ Status: **Draft / nicht produktiv aktiviert**. Auftrag: [GitHub #35](https://git
 
 ## Neue, rein beratende Triage
 
-`.github/workflows/pr-triage.yml` reagiert auf `pull_request` (opened, reopened, synchronize, edited, ready_for_review), liest PR-Metadaten und geänderte Dateinamen über die GitHub-API und schreibt nur eine Job-Zusammenfassung. Sensible Pfade erhalten eine Warnung. Die Liste ist ein Signal für unabhängige Prüfung, keine vollständige Sicherheitsanalyse.
+`.github/workflows/pr-triage.yml` reagiert auf `pull_request` (opened, reopened, synchronize, edited, ready_for_review), liest PR-Metadaten sowie aktuelle und bei Umbenennungen vorherige Dateipfade über die GitHub-API und schreibt nur eine Job-Zusammenfassung. Sensible Pfade erhalten eine Warnung. Die Liste ist ein Signal für unabhängige Prüfung, keine vollständige Sicherheitsanalyse.
 
 Sicherheitsgrenzen: `contents: read` und `pull-requests: read`; kein `pull_request_target`, kein Checkout oder Ausführen des PR-Codes, keine gespeicherten Secrets, kein Comment-Bot, keine automatischen Commits, kein Auto-Merge, keine Änderungen an Rulesets oder Deployments. API-Fehler stoppen die Triage; die Ergebnisse werden nicht als erfolgreich erfunden.
 
