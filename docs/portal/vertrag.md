@@ -47,7 +47,6 @@ Nach erfolgreicher Authentisierung, Scope- und Eingabeprüfung liefert `POST /in
 
 Die Menschenrollen `creator`, `seller` und `admin` sind fachliche Datenwerte ohne Berechtigungswirkung. Der Vertrag definiert weder Login- noch IdP-Endpunkte. Freitext und Bezeichnungen bleiben fiktiv. Personen-, Kontakt- und Preisfelder sind ausgeschlossen.
 
-
 ### Freigabe von Workload-Scopes
 
 Für nicht-fiktive Workload-Identitäten darf ausschließlich Petrus als CEO die Vergabe oder den Entzug eines Portal-Scopes ausdrücklich und dokumentiert freigeben. Die Anwendung liest die Scope-Zeilen nur zur Autorisierung; sie stellt keine Scopes aus. Migrationen und Seeds vergeben keine Scopes an reale Identitäten. Ohne passende Scope-Zeile bleibt der Zugriff verweigert. `portal.read`, `portal.write` und `portal.admin` sind unabhängig voneinander; `portal.admin` ersetzt keine Lese- oder Schreibberechtigung. Test-Helfer sind ausschließlich für fiktive Identitäten vorgesehen.
