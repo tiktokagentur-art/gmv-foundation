@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import DateTime, bindparam, text
 from sqlalchemy.orm import Session
 
 from app.config import database_url
@@ -45,23 +45,25 @@ def cleanup_records(
         raise ValueError("now must be timezone-aware")
 
     cutoff = current - timedelta(days=retention_days)
-    cutoff_value = cutoff.isoformat()
+    cutoff_parameter = bindparam("cutoff", type_=DateTime(timezone=True))
+    select_statement = text(
+        "SELECT count(*) FROM portal_idempotency_keys "
+        "WHERE created_at < :cutoff"
+    ).bindparams(cutoff_parameter)
     candidates = session.execute(
-        text(
-            "SELECT count(*) FROM portal_idempotency_keys "
-            "WHERE created_at < :cutoff"
-        ),
-        {"cutoff": cutoff_value},
+        select_statement,
+        {"cutoff": cutoff},
     ).scalar_one()
 
     deleted = 0
     if apply:
+        delete_statement = text(
+            "DELETE FROM portal_idempotency_keys "
+            "WHERE created_at < :cutoff"
+        ).bindparams(bindparam("cutoff", type_=DateTime(timezone=True)))
         result = session.execute(
-            text(
-                "DELETE FROM portal_idempotency_keys "
-                "WHERE created_at < :cutoff"
-            ),
-            {"cutoff": cutoff_value},
+            delete_statement,
+            {"cutoff": cutoff},
         )
         deleted = result.rowcount or 0
         session.commit()
