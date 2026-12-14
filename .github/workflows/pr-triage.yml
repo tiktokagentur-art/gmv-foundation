@@ -6,7 +6,6 @@ on:
 
 # Metadata review only: no checkout of untrusted PR code, no write permissions.
 permissions:
-  contents: read
   pull-requests: read
 
 concurrency:
