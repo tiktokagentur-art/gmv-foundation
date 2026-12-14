@@ -123,7 +123,6 @@ Für Workloads gilt die Zeile API-Keys. Ein IdP ist nicht gewählt.
 - [../../SECURITY.md](../../SECURITY.md)
 - [../../api/openapi.yaml](../../api/openapi.yaml)
 
-
 ### Zuweisung von Portal-Scopes
 
 - Für nicht-fiktive Workload-Identitäten darf ausschließlich der CEO Petrus eine Scope-Zuweisung oder einen Scope-Entzug ausdrücklich freigeben. Die Freigabe muss vor der Änderung dokumentiert sein.
