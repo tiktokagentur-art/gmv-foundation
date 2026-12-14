@@ -33,7 +33,7 @@ Jeder erfolgreiche Schreibschritt gibt die ID der angelegten Ressource zurück. 
 
 Der Vertrag verwendet das bestehende Workload-Bearer-Schema `callerCredential`. Jede Portal-Operation dokumentiert genau einen erforderlichen Scope in `x-required-scope`. Lesende Operationen verwenden `portal.read`, schreibende Operationen `portal.write`. `portal.admin` ist für administrative Operationen vorgesehen. Der MVP-Vertrag enthält keine administrative Operation.
 
-Scopes liegen in der Tabelle `portal_workload_scopes` je Workload-Identität (`credentials.identity_id`, [ADR-0008](../adr/0008-auth-standard.md)). Eine Identität ohne Zeile hat keinen Scope und erhält `403`. Weder Migration noch Seeds vergeben einen Scope. Die Vergabe erfolgt außerhalb der Anwendung durch den Betrieb.
+Scopes liegen in der Tabelle `portal_workload_scopes` je Workload-Identität (`credentials.identity_id`, [ADR-0008](../adr/0008-auth-standard.md)). Eine Identität ohne Zeile hat keinen Scope und erhält `403`. Weder Migration noch Seeds vergeben einen Scope. Die Vergabe erfolgt gemäß der CEO-Entscheidung in [ADR-0016](../adr/0016-portal-workload-scope-grant-authority.md), außerhalb der Anwendung.
 
 Für die [lokale Prüfung](testidentitaeten.md) kann die Anwendung eine Workload-Identität serverseitig an einen Händler- oder Creator-Eintrag binden. Die Verzeichnislisten liefern für gebundene Identitäten nur den eigenen Eintrag. Händler sehen Produkte, Kampagnen und Vorgänge zu ihren Produkten. Creator sehen ihre eigenen Interessen und die zugehörigen Vorgänge. Die Pflichtfelder für Region, Datenquelle und Rechtsgrundlage bleiben allgemeine Platzhalter. Die Anfragefelder `name`, `email`, `telefon` und `adresse` sind unzulässig und ergeben `400`.
 
@@ -46,7 +46,3 @@ Fehler verwenden die bestehende Antwort `Error` mit `ErrorBody`. Die Authentisie
 Nach erfolgreicher Authentisierung, Scope- und Eingabeprüfung liefert `POST /interests` für jede Anfrage dasselbe `404 not_found`. Das gilt für alle Bindungsrollen und bei fehlender Bindung sowie für bekannte und unbekannte IDs. Der Pfad legt keine Einträge an und gibt keine gespeicherten Erfolgsantworten oder Idempotenzkonflikte zurück.
 
 Die Menschenrollen `creator`, `seller` und `admin` sind fachliche Datenwerte ohne Berechtigungswirkung. Der Vertrag definiert weder Login- noch IdP-Endpunkte. Freitext und Bezeichnungen bleiben fiktiv. Personen-, Kontakt- und Preisfelder sind ausgeschlossen.
-
-### Freigabe von Workload-Scopes
-
-Für nicht-fiktive Workload-Identitäten darf ausschließlich Petrus als CEO die Vergabe oder den Entzug eines Portal-Scopes ausdrücklich und dokumentiert freigeben. Die Anwendung liest die Scope-Zeilen nur zur Autorisierung; sie stellt keine Scopes aus. Migrationen und Seeds vergeben keine Scopes an reale Identitäten. Ohne passende Scope-Zeile bleibt der Zugriff verweigert. `portal.read`, `portal.write` und `portal.admin` sind unabhängig voneinander; `portal.admin` ersetzt keine Lese- oder Schreibberechtigung. Test-Helfer sind ausschließlich für fiktive Identitäten vorgesehen.
