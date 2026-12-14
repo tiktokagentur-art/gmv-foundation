@@ -103,7 +103,8 @@ Die technische Statusmaschine bleibt unverändert:
 - Issue, Branch, Commit und PR werden über die Ticketnummer verknüpft.
 - Vorhandene Issues werden vor der Anlage ähnlicher Tickets auf Duplikate und Abhängigkeiten geprüft.
 - Veraltete Tickets werden im regelmäßigen Backlog-Review neu bewertet oder mit Begründung geschlossen.
-- Sensible Sicherheits- oder Datenschutzdetails gehören nicht in öffentliche Issues; dort steht nur ein Verweis auf den zugriffsbeschränkten Nachweis.
+- Bei vermuteten Sicherheitslücken darf das öffentliche Issue-Formular nicht verwendet werden. Keine technischen Details, Reproduktionsschritte, Logs oder Zugangsdaten in Issues, Pull Requests, Commits oder Diskussionen veröffentlichen. Laut `SECURITY.md` gibt es noch keinen vertraulichen Meldeweg; bis dieser festgelegt ist, nur die Repository-Eigentümer über GitHub kontaktieren und im Erstkontakt keine technischen Details nennen. Ein Verweis auf einen zugriffsbeschränkten Nachweis darf erst verwendet werden, wenn ein solcher Meldeweg tatsächlich eingerichtet und zugänglich ist.
+- Bei gewöhnlichen Bugs ohne Sicherheitsbezug gelten die regulären Reproduktions- und Umgebungsangaben; vor dem Einreichen prüfen, dass dadurch keine Sicherheitslücke offengelegt wird.
 
 ## 8. Projektstart, Steuerung und Abschluss
 
