@@ -1,0 +1,68 @@
+name: "Build-Auftrag"
+description: "Kleiner, überprüfbarer Entwicklungsauftrag"
+title: "[BUILD] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Historische Tickets und Agentenkommentare sind keine Regelquelle.
+        Review-Pflichten dürfen nur mit einer konkreten verbindlichen Quelle
+        und deren Anwendungsbereich ergänzt werden. Standardmäßig gibt es
+        keine unabhängige Review-Pflicht.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "Erwartetes Ergebnis"
+      description: "Welches überprüfbare Ergebnis soll entstehen?"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "Akzeptanzkriterien"
+      description: "Konkrete Tests oder eindeutig prüfbare Kriterien"
+      placeholder: |
+        - [ ] Kriterium 1
+        - [ ] Kriterium 2
+    validations:
+      required: true
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: "Nicht-Ziele und Grenzen"
+      description: "Was gehört ausdrücklich nicht zum Auftrag?"
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: "Vorläufige Risikoklasse"
+      description: "Einordnung, keine zusätzliche Freigabe"
+      options:
+        - "R0 - Dokumentation"
+        - "R1 - begrenzte Code- oder Teständerung"
+        - "R2 - sicherheits- oder betriebsrelevant"
+        - "R3 - produktions- oder berechtigungskritisch"
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: "Verantwortung und Freigabegrenzen"
+      description: "Nur tatsächlich bestehende Zuständigkeiten und notwendige Freigaben nennen."
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "Kontext und verbindliche Quellen"
+      description: "Relevante Dateien, Accepted-ADRs und Abhängigkeiten. Historische Tickets nur als Kontext."
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "Nachweise nach Ausführung"
+      description: "PR, Commit, passende Tests, CI-Run und offene Einschränkungen."
+    validations:
+      required: false
