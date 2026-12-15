@@ -20,6 +20,7 @@ gmv-foundation dokumentiert ADR-0004 ausdrücklich 0 allgemeine erforderliche Ap
 
 Eine zusätzliche unabhängige Prüfung darf nur gefordert werden, wenn eine
 konkrete Grundlage benannt und verlinkt ist:
+
 1. eine aktuelle ausdrückliche CEO-Entscheidung für den konkreten Vorgang;
 2. ein einschlägiges Accepted-ADR mit klarer Prüfpflicht; oder
 3. eine konkret anwendbare gesetzliche, regulatorische oder vertragliche
@@ -66,6 +67,7 @@ nennen, begründen keine aktuelle Zuständigkeit.
 ## Ticket-Prüfung vor Erstellung oder Änderung
 
 Jeder neue oder wesentlich geänderte Auftrag muss:
+
 - ein konkretes Ergebnis und überprüfbare Akzeptanzkriterien nennen;
 - nur Tests und CI verlangen, die zum tatsächlichen Änderungsumfang passen;
 - zusätzliche unabhängige Reviews vermeiden, sofern keine zulässige Grundlage
