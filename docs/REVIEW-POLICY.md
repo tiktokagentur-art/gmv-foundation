@@ -16,7 +16,7 @@ Die normale Qualitätssicherung besteht aus klaren Akzeptanzkriterien,
 auftragsbezogener Selbstprüfung, automatisierten Tests und den im jeweiligen
 Repository verbindlich vorgeschriebenen CI-Checks. Die GitHub-Approval-Zahl
 richtet sich nach dem jeweils gültigen Accepted-ADR und Ruleset. Für
-gmv-foundation dokumentiert ADR-0004 ausdrücklich 0 erforderliche Approvals.
+gmv-foundation dokumentiert ADR-0004 ausdrücklich 0 allgemeine erforderliche Approvals. Die separate Ruleset-Bedingung `require_extra_approval_for_unattributed_changes=true` bleibt für nicht zugeordnete Änderungen aktiv; sie ist keine pauschale unabhängige Reviewer-Pflicht und wird durch diese Policy nicht verändert.
 
 Eine zusätzliche unabhängige Prüfung darf nur gefordert werden, wenn eine
 konkrete Grundlage benannt und verlinkt ist:
