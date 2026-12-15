@@ -28,6 +28,7 @@ nur damit sie vollständig aussieht. Offene Ziele bleiben `Proposed`.
 ## Änderungen
 
 Jede Änderung an `main` ist ein Pull Request.
+
 [../CONTRIBUTING.md](../CONTRIBUTING.md) ist die Arbeitsregel:
 - kein direkter Push und kein Force-Push auf `main`
 - 0 erforderliche Approvals
@@ -45,6 +46,7 @@ Betrieb, Release oder Kompatibilität wird ein ADR. Kleine Klarstellungen an
 einem bestehenden Dokument brauchen kein ADR, solange sie keine neue Regel einführen.
 
 Ablauf:
+
 1. Vorlage [adr/template.md](adr/template.md) nach `docs/adr/NNNN-kurzer-titel.md` kopieren.
 2. Status `Proposed`, solange nicht entschieden ist.
 3. Pull Request. Merge-Voraussetzung sind die drei erforderlichen, grünen Checks.
