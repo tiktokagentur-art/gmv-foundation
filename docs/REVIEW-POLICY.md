@@ -25,6 +25,14 @@ konkrete Grundlage benannt und verlinkt ist:
 3. eine konkret anwendbare gesetzliche, regulatorische oder vertragliche
    Verpflichtung, deren Geltung und Umfang nachvollziehbar dokumentiert sind.
 
+Ein eng begrenzter, bereits ausdrücklich beschlossener Sonderfall ist die
+unabhängige wissenschaftliche Abschlussprüfung einer vollständig erstellten
+und selbstgeprüften Research-Revision, wenn genau diese Revision zur finalen
+externen Veröffentlichung vorgesehen ist. Grundlage ist die CEO-Entscheidung
+im [Research Publication Standard](https://github.com/tiktokagentur-art/gmv-research/blob/main/governance/RESEARCH_PUBLICATION_STANDARD_V1.md).
+Diese Ausnahme gilt nicht während der Erstellung, nicht für interne Forschung
+und nicht als Vorlage für andere Aufgaben.
+
 Allgemeine Risikobehauptungen, Best Practices, alte Tickets, PR-Kommentare,
 historische Agentenaufträge und frühere Vorlagen begründen keine Review-Pflicht.
 Eine unabhängige Prüfung ist nur dann ein Merge-Gate, wenn die verbindliche
