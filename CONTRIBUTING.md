@@ -27,6 +27,7 @@ Merge-Voraussetzung sind die drei erforderlichen, aktuellen Checks
 aktuellen Head ([ADR-0004](docs/adr/0004-branch-protection-codeowners.md)).
 
 Eine inhaltliche Selbstprüfung bleibt erforderlich. Sie prüft insbesondere:
+
 - Erfüllt der Diff die Akzeptanzkriterien?
 - Passen Änderung und Tests zu Accepted-ADRs und Architektur?
 - Werden Proposed-Entscheidungen fälschlich als beschlossen behandelt?
