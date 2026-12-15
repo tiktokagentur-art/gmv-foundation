@@ -6,6 +6,7 @@
 > Historischer Entscheidungsnachweis. Dieses Mandat ist nicht mehr aktiv und
 > begründet keine aktuelle Agenten-, Test-, Review- oder Betriebszuständigkeit.
 > Maßgeblich ist ADR-0016.
+
 - Datum: 2026-11-20
 - Entscheider: CEO, Pizza Club
 - Geltungsbereich: GMV-VE-001 (Aline), isolierte nichtproduktive Tests
