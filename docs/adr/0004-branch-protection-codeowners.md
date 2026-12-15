@@ -71,7 +71,6 @@ CODEOWNERS-Wirkung braucht ein neues oder angepasstes ADR.
 - [../github-moderator.md](../github-moderator.md)
 - [ADR-0013](0013-repository-visibility-public.md)
 
-
 ## Aktueller Live-Readback — 2026-12-15
 
 Der direkte Readback des aktiven Repository-Rulesets `main` (ID `26896505`)
