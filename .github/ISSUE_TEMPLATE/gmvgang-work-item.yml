@@ -127,7 +127,7 @@ body:
     id: verantwortungsrolle
     attributes:
       label: Verantwortliche Rolle / Rückfragenkontakt
-      description: Falls bekannt die Rolle nennen. Die verbindliche operative Zuteilung erfolgt nach GOV-002.
-      placeholder: "Rolle, keine unnötigen personenbezogenen Daten"
+      description: Pflichtfeld. Eine verantwortliche Rolle oder ein Rückfragenkontakt muss benannt werden. Die verbindliche operative Zuteilung erfolgt weiterhin nach GOV-002; dieses Feld weist keine Arbeit zu.
+      placeholder: "Verantwortliche Rolle oder Rückfragenkontakt (keine unnötigen personenbezogenen Daten)"
     validations:
-      required: false
+      required: true
