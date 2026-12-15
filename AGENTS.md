@@ -122,3 +122,10 @@ Head-SHA, unabhängige Reviewer-Identität, echte CI-Nachweise und
 fehlende offene Befunde achten. Synthetische oder selbst gemeldete
 Reviews niemals als formelle Freigabe, Merge- oder Deploymentrecht
 interpretieren.
+
+
+## Company-wide governance — Git-based, no Notion
+
+Follow the current binding company-wide rules in [`tiktokagentur-art/gmv-governance`](https://github.com/tiktokagentur-art/gmv-governance), especially `GOVERNANCE.md`, `RULES.md`, `DECISIONS.md`, and `AGENTS.md`.
+
+GMVGANG works Git-based and without Notion. Notion is not an operational workspace, SSOT, source of truth, governance store, documentation destination, or required integration. Do not request, create, update, or recommend Notion pages/databases for GMVGANG work. Older Notion-based instructions and links are historical only and are superseded by GOV-D-005 / GOV-008. If a current task or source file still requires Notion, flag and reconcile that source against the central governance decision; do not silently revive the old workflow.
