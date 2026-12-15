@@ -68,9 +68,8 @@ body:
     id: prioritaet
     attributes:
       label: Vorgeschlagene Priorität
-      description: Die Priorität wird nach Begründung durch die zuständige Autorität bestätigt.
+      description: Öffentlich nur P1 bis P3 vorschlagen. P0/Incidents werden ausschließlich intern durch die zuständige Autorität eingestuft; vermutete Sicherheitslücken nicht über dieses Formular melden.
       options:
-        - P0 - Incident oder akute Sicherheitslücke
         - P1 - Hoch
         - P2 - Mittel
         - P3 - Niedrig
