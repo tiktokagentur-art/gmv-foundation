@@ -19,7 +19,9 @@ ADRs, CI und Anwendungscode. Es gibt keine Ausnahme für Administratoren.
 
 ## Pull Request und Merge-Voraussetzungen
 
-Ein Pull Request gegen `main` braucht keine Approval-Zahl größer 0.
+Ein Pull Request gegen `main` braucht grundsätzlich keine Approval-Zahl größer 0.
+Die separate Ruleset-Sonderbedingung für nicht zugeordnete Änderungen bleibt
+aktiv; sie ist keine allgemeine unabhängige Reviewer-Pflicht.
 Merge-Voraussetzung sind die drei erforderlichen, aktuellen Checks
 (`Lint and structure`, `Backend`, `Image`), jeweils grün gegen den
 aktuellen Head ([ADR-0004](docs/adr/0004-branch-protection-codeowners.md)).
