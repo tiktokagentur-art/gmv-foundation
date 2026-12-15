@@ -1,6 +1,7 @@
 # ADR-0003: Eine Assignment Authority
 
-- Status: Accepted
+- Status: Superseded
+- Nachfolger: [ADR-0017](0017-native-work-allocation.md). Technische Übergangsgates bleiben bestehen.
 - Datum: 2026-11-09
 - Entscheider: Architekturvorgabe Greenfield V1
 
