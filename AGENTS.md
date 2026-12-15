@@ -1,124 +1,64 @@
-# Coding-Agent-Anweisungen
+# Coding and Repository Instructions
 
-Diese Datei ist der kompakte Einstieg für Coding-Agenten (Codex, Symphony und
-vergleichbare Worker). Sie erteilt keine Berechtigungen, ersetzt keine
-Zuweisung und ändert keine Governance. Bei einem Widerspruch gilt die
-hierarchisch höhere Quelle.
+These instructions apply to contributors and automated tools working in this repository. They do not create permissions, assignments, company policy, or publication authority.
 
-## Verbindliche Quellen
+## Authority and source hierarchy
 
-Hierarchie, höhere Ebene gewinnt:
+- GMVGANG-wide governance is defined in the gmv-governance repository.
+- Accepted ADRs remain authoritative for the technical architecture and contracts they cover. Proposed ADRs are not implementation authorization. See docs/GOVERNANCE.md.
+- CONTRIBUTING.md defines the repository's technical contribution process.
+- SECURITY.md, docs/ARCHITECTURE.md, docs/WORKITEM_LIFECYCLE.md, ADR-0003, and ADR-0004 remain relevant within their technical scope.
+- GitHub is the source for repository code, issues, branches, pull requests, CI and evidence.
 
-- Ein `Accepted`-ADR ist verbindlich. Ein `Proposed`-ADR ist keine
-  Implementierungsfreigabe. Siehe [Governance](docs/GOVERNANCE.md).
-- [Beitragsregeln](CONTRIBUTING.md): Branches, Pull Requests, CI.
-- [Sicherheit](SECURITY.md): Keine Secrets oder internen Betriebsdetails.
-- [Architektur](docs/ARCHITECTURE.md): Komponenten und Verantwortung.
-- [WorkItem-Lebenszyklus](docs/WORKITEM_LIFECYCLE.md): Zustände und Verträge.
-- [ADR-0003](docs/adr/0003-single-assignment-authority.md): Genau eine
-  Assignment Authority und ein Zustandseigentümer je Domäne.
-- [ADR-0004](docs/adr/0004-branch-protection-codeowners.md): Schutz von
-  `main`, erforderliche CI-Prüfungen, 0 Approvals.
+No Aline, Codex, or Symphony role is presumed or required. No assignment, reviewer identity, approval, handoff, or execution path may be inferred from historical instructions.
 
-Keine neue Architektur-, Sicherheits- oder Betriebsentscheidung ohne
-ADR-Verfahren. GitHub ist die zentrale Quelle für Issues, Branches,
-Pull Requests, CI und Nachweise.
+## Working method
 
-## Arbeitsweise (CES-002, WT-002)
+1. Read the actual assignment, scope, non-goals, acceptance criteria, and risk class.
+2. Inspect existing code, tests, and applicable accepted ADRs. Record the base revision when relevant.
+3. Use the repository's documented branch and pull-request process. Do not bypass configured protections, CI, or access controls.
+4. Run the tests that are relevant to the changed code and report the actual results.
+5. Demonstrate completion against the stated acceptance criteria. Do not invent extra acceptance criteria or review gates.
 
-1. Auftrag, Nicht-Ziele, Akzeptanzkriterien und Risikoklasse lesen.
-2. Bestehenden Code, Tests und maßgebliche ADRs prüfen; Base-SHA des
-   Ausgangsstands festhalten (aktuelles `main`, sofern nicht anders
-   zugewiesen).
-3. Genau ein Auftrag, ein Feature-Branch, ein Worktree, ein schreibender
-   Worker. Keine direkten Änderungen an `main`.
-4. Passende Tests ausführen und Ergebnisse nachprüfbar dokumentieren.
-5. Jede Änderung geht als Pull Request gegen `main`.
-6. Nicht selbst mergen und nicht selbst abnehmen.
+A GitHub Issue is not by itself a worker claim or permission grant. Technical assignment and lifecycle contracts in ADR-0003 remain applicable where implemented. No contributor or tool may create a second assignment authority, status writer, lease, or self-assignment mechanism.
 
-Ein GitHub-Issue ist kein autoritativer Worker-Claim. Die Control Plane
-bleibt alleinige Eigentümerin von `WorkItem.status`. Worker vergeben
-keine Leases, Fencing-Tokens oder Zuweisungen an sich selbst. Schwere
-Arbeit läuft über Codex oder Symphony.
+## Resource efficiency
 
-## Resource Efficiency Standard V1
+Report only material progress, blockers, decisions required, and completed work. Avoid duplicate analysis and unnecessary status messages.
 
-Statusmeldungen nur bei Blockern, erforderlichen Entscheidungen,
-relevanten Qualitätsmängeln oder abgeschlossenen Arbeitspaketen. Keine
-Bestätigungsnachrichten und keine doppelten Analysen. Tokensparsam
-arbeiten.
+## Tests and CI
 
-## Prüfungen
+Use the current commands and prerequisites in CONTRIBUTING.md. The repository currently documents:
 
-Die aktuellen Befehle und Voraussetzungen stehen in
-[CONTRIBUTING.md](CONTRIBUTING.md). Insbesondere:
+    npx --yes markdownlint-cli2@0.24.0
+    python3 scripts/validate_structure.py
+    python3 scripts/gitleaks_scan.py
+    ruff check app tests migrations scripts
+    pytest
 
-```bash
-npx --yes markdownlint-cli2@0.24.0
-python3 scripts/validate_structure.py
-python3 scripts/gitleaks_scan.py
-ruff check app tests migrations scripts
-pytest
-```
+Before integration, the applicable CI checks must pass on the current pull-request head. A locally skipped test is not positive test evidence. Do not claim a test or check passed unless it was actually executed and its result is available.
 
-Vor dem Merge müssen die CI-Checks `Lint and structure`, `Backend` und
-`Image` am aktuellen PR-Head grün sein. Grüne CI am Head ist der
-Nachweis. Ein lokal übersprungener Datenbanktest ist keine positive
-Testevidenz.
+## Security and production boundaries
 
-## Sicherheits- und Freigabegrenzen
+- Never expose, log, or commit secrets. Use only appropriate test data.
+- No force-push, admin bypass, or permission escalation.
+- Do not weaken configured protections or security controls without explicit authorization.
+- No production deployment, secret change, IAM change, or ruleset change without the specific required authorization.
+- Do not modify accepted ADRs or technical contracts casually; follow the repository's documented change process.
+- Applicable law, contracts, privacy, and security obligations remain in force.
 
-- Keine Secrets ausgeben, loggen oder committen. Das Repository ist
-  öffentlich. Nur fiktive Daten verwenden.
-- Kein direkter Push auf `main`, kein Force-Push, kein Admin-Bypass und
-  keine Rechteerweiterung.
-- Keine Änderung an Symphony-Schutzmaßnahmen oder unsicheren Flags.
-- Keine produktiven Deployments, Secrets- oder Ruleset-Änderungen ohne
-  ausdrückliche zuständige Freigabe.
-- Keine Änderungen an `Accepted`-ADRs oder geltenden Gates ohne das
-  bestehende Entscheidungsverfahren.
-- Keine zweite Assignment Authority oder zweite Statusschreibinstanz.
-- Pull Requests merged nur Aline nach grüner CI am aktuellen Head.
-- Bei blockierten Tests, unklarer Autorität oder Konflikten: stoppen,
-  den Befund dokumentieren und keine grüne Abnahme behaupten.
+## Engineering self-check (CRG-001A)
 
-## Definition of Done
+The following are useful technical self-check areas when the corresponding code changes. They are not a mandatory independent-review process. A separate reviewer is required only where an applicable law, contract, concrete technical control, or explicit CEO decision specifically requires one.
 
-Ein Ergebnis ist erst abnahmefähig, wenn der Pull Request die vereinbarten
-Akzeptanzkriterien erfüllt, die relevanten Tests belegt sind und die drei
-erforderlichen CI-Checks am aktuellen Head grün sind. Das erhöht nicht die
-in ADR-0004 festgelegte GitHub-Approval-Zahl von 0. Merge und Deployment
-sind nicht Teil der automatischen Abnahme.
+### Assignment and lifecycle integrity
 
-## Code Review Rules (CRG-001A)
+For changes to WorkItem, scheduler, claim, lease, or fencing contracts, verify that the change does not introduce a second assignment authority, second status writer, or self-assignment path. Preserve the existing architecture and lifecycle boundaries.
 
-Diese drei Prüfschwerpunkte gelten für Codex-Code-Reviews. Findings sollen
-einen konkreten Pfad, die betroffene Änderung, das Risiko und eine sichere
-Korrekturmöglichkeit nennen. Ein Review-Kommentar ist keine GitHub-Approval
-und kein Merge- oder Deploymentrecht.
+### Interface and data-contract compatibility
 
-### Autoritativer Zustand und Zuweisungen
+For changes to api/openapi.yaml, authentication, identity, lifecycle, or versioned schemas, check for incompatible field changes, removed error cases, and silent format changes. Preserve existing contracts or document the required migration and authorization.
 
-Bei Änderungen an WorkItem-, Scheduler-, Claim-, Lease- oder
-Fencing-Verträgen prüfen, ob eine zweite Assignment Authority,
-ein zweiter Statusschreiber oder eine Selbstzuweisung eingeführt würde.
-Solche Änderungen verletzen ADR-0003; die bestehende eindeutige
-Autorität und Lebenszyklusgrenzen müssen erhalten bleiben.
+### Privileges, evidence, and merge boundaries
 
-### Schnittstellen- und Datenvertrags-Kompatibilität
-
-Bei Änderungen an `api/openapi.yaml`, Authentisierung, Identitäts-,
-Lifecycle- oder versionierten Schemas auf inkompatible Feldänderungen,
-entfallene Fehlerfälle und stillschweigende Formatänderungen prüfen.
-Bestehende Verträge erhalten oder Migration und gesonderte
-Freigabe nachweisen; ein erfolgreicher Einzeltest allein genügt nicht.
-
-### Privilegien, Evidenz und Merge-Grenzen
-
-Bei GitHub Actions, Secrets, Berechtigungen, Produktiv-APIs und
-Release-Pfaden prüfen, ob neue Schreibrechte, Secret-Zugriffe,
-Bypasses oder ungeprüfte Deployment-Auslöser entstehen. Auf aktuelle
-Head-SHA, unabhängige Reviewer-Identität, echte CI-Nachweise und
-fehlende offene Befunde achten. Synthetische oder selbst gemeldete
-Reviews niemals als formelle Freigabe, Merge- oder Deploymentrecht
-interpretieren.
+For GitHub Actions, secrets, permissions, production APIs, and release paths, verify whether new write privileges, secret access, bypasses, or unverified deployment triggers are introduced. Confirm the current head SHA and actual CI evidence. Do not treat a review comment, self-reported check, or synthetic status as a formal GitHub approval or deployment permission.
