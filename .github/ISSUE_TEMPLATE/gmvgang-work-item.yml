@@ -25,7 +25,7 @@ body:
   - type: textarea
     id: bugdetails
     attributes:
-      label: Bugdetails (bei anderen Arbeitstypen "Nicht zutreffend" eintragen)
+      label: Bugdetails (bei Bugs verpflichtend; bei anderen Arbeitstypen "Nicht zutreffend" eintragen)
       description: Bei gewöhnlichen Bugs verpflichtend: Reproduktionsschritte, Version/Umgebung, erwartetes und tatsächliches Verhalten sowie Auswirkungen. Bei vermuteter Sicherheitslücke dieses öffentliche Formular nicht verwenden und keine technischen Details veröffentlichen; SECURITY.md nennt den Erstkontakt mit den Repository-Eigentümern über GitHub ohne technische Details. Keine Secrets oder sensiblen Daten.
       placeholder: |
         Reproduktionsschritte:
@@ -33,8 +33,6 @@ body:
         Erwartetes Verhalten:
         Tatsächliches Verhalten:
         Auswirkungen:
-      value: |
-        Nicht zutreffend
     validations:
       required: true
   - type: textarea
