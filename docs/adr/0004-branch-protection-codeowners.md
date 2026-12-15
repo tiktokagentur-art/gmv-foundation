@@ -80,11 +80,13 @@ Der direkte Readback des aktiven Repository-Rulesets `main` (ID `26896505`)
 - `required_approving_review_count=0`
 - `require_last_push_approval=false`
 - `require_code_owner_review=false`
-- `require_extra_approval_for_unattributed_changes=true`
+- `require_extra_approval_for_unattributed_changes=true` (Sonderbedingung für nicht zugeordnete Änderungen; keine allgemeine Approval-Pflicht)
 - Erforderliche strikte Checks: `Lint and structure`, `Backend`, `Image`
 - Branch-Löschung und Non-Fast-Forward sind gesperrt; Bypass-Liste leer.
 
 Damit ist das CEO-Ziel von 0 erforderlichen Approvals technisch aktiv. Eine
 pauschale unabhängige Reviewer-Pflicht oder ein Codex-Review-Gate besteht nicht.
+Die separate Ruleset-Sonderbedingung für nicht zugeordnete Änderungen bleibt
+unverändert aktiv.
 Dieser Live-Readback ersetzt abweichende, nicht integrierte Draft-Aussagen zum
 Ruleset-Zustand. Es wurde keine Ruleset-Änderung vorgenommen.
