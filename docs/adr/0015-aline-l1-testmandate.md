@@ -1,11 +1,11 @@
 # ADR-0015: Dauerhaftes L1-Testmandat für Aline
 
 - Status: Superseded
-- Superseded by: [ADR-0016](0016-review-policy-no-independent-review-default.md)
+- Superseded by: [ADR-0017](0017-review-policy-no-independent-review-default.md)
 
 > Historischer Entscheidungsnachweis. Dieses Mandat ist nicht mehr aktiv und
 > begründet keine aktuelle Agenten-, Test-, Review- oder Betriebszuständigkeit.
-> Maßgeblich ist ADR-0016.
+> Maßgeblich ist ADR-0017.
 - Datum: 2026-11-20
 - Entscheider: CEO, Pizza Club
 - Geltungsbereich: GMV-VE-001 (Aline), isolierte nichtproduktive Tests
