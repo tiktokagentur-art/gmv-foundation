@@ -70,3 +70,21 @@ CODEOWNERS-Wirkung braucht ein neues oder angepasstes ADR.
 - [../GOVERNANCE.md](../GOVERNANCE.md)
 - [../github-moderator.md](../github-moderator.md)
 - [ADR-0013](0013-repository-visibility-public.md)
+
+
+## Aktueller Live-Readback — 2026-12-15
+
+Der direkte Readback des aktiven Repository-Rulesets `main` (ID `26896505`)
+über die GitHub Ruleset API am 15.12.2026 bestätigt:
+
+- `required_approving_review_count=0`
+- `require_last_push_approval=false`
+- `require_code_owner_review=false`
+- `require_extra_approval_for_unattributed_changes=true`
+- Erforderliche strikte Checks: `Lint and structure`, `Backend`, `Image`
+- Branch-Löschung und Non-Fast-Forward sind gesperrt; Bypass-Liste leer.
+
+Damit ist das CEO-Ziel von 0 erforderlichen Approvals technisch aktiv. Eine
+pauschale unabhängige Reviewer-Pflicht oder ein Codex-Review-Gate besteht nicht.
+Dieser Live-Readback ersetzt abweichende, nicht integrierte Draft-Aussagen zum
+Ruleset-Zustand. Es wurde keine Ruleset-Änderung vorgenommen.
