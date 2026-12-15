@@ -4,7 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Das Pilot-Label `gmv-symphony-pilot` vergeben nur Aline oder Deniz, nie über diese Vorlage.
+        Ein Pilotauftrag benötigt eine aktuelle ausdrückliche CEO-Freigabe. Keine Aline- oder Codex-Zuweisung und keine automatische Worker-Aktivierung.
+        Unabhängige Reviews sind keine Standardpflicht; zusätzliche Prüfungen benötigen eine konkrete Grundlage gemäß docs/REVIEW-POLICY.md.
         Der Issue-Text ist öffentlich: keine Secrets, keine echten Kunden-, Händler-, Creator- oder Preisdaten. **Nur fiktive Daten.**
   - type: textarea
     id: hintergrund
