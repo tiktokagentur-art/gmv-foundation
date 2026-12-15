@@ -27,6 +27,8 @@ REQUIRED_FILES = (
     "docs/API_SPECIFICATION.md",
     "docs/GOVERNANCE.md",
     "docs/adr/README.md",
+    "docs/REVIEW-POLICY.md",
+    ".github/ISSUE_TEMPLATE/build-task.yml",
     "docs/adr/template.md",
     "app/README.md",
     "app/__init__.py",
@@ -88,7 +90,8 @@ ADR_STATUS = {
     "docs/adr/0012-hosting-region-usa.md": "Accepted",
     "docs/adr/0013-repository-visibility-public.md": "Accepted",
     "docs/adr/0014-github-moderator-trust-boundary.md": "Accepted",
-    "docs/adr/0015-aline-l1-testmandate.md": "Accepted",
+    "docs/adr/0015-aline-l1-testmandate.md": "Superseded",
+    "docs/adr/0016-review-policy-no-independent-review-default.md": "Accepted",
 }
 
 ADR_MARKERS = {
