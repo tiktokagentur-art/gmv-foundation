@@ -26,7 +26,8 @@ erhalten; überholte Rollenzuweisungen sind keine aktuelle Betriebsanweisung.
 | [0013](0013-repository-visibility-public.md) | Repository-Sichtbarkeit: public | Accepted |
 | [0014](0014-github-moderator-trust-boundary.md) | GitHub Moderator V1, Betriebsmodi und Credential-Isolation | Accepted |
 | [0015](0015-aline-l1-testmandate.md) | Dauerhaftes L1-Testmandat für Aline | Superseded |
-| [0016](0016-review-policy-no-independent-review-default.md) | Review-Policy und Ausschluss veralteter Agentenrollen | Accepted |
+| [0016](0016-atomic-work-package-standard.md) | Atomic Work Package Standard V1 | Accepted |
+| [0017](0017-review-policy-no-independent-review-default.md) | Review-Policy und Ausschluss veralteter Agentenrollen | Accepted |
 
 ## Offene Entscheidungen
 
@@ -52,5 +53,5 @@ Branch Protection für `main` ist [0004](0004-branch-protection-codeowners.md)
 GitHub Moderator V1, Betriebsmodi und Credential-Isolation sind
 [0014](0014-github-moderator-trust-boundary.md) (Accepted).
 
-ADR-0015 ist durch ADR-0016 superseded. Die aktuelle Review- und Rollenpolicy
+ADR-0015 ist durch ADR-0017 superseded. Die aktuelle Review- und Rollenpolicy
 steht in [REVIEW-POLICY.md](../REVIEW-POLICY.md).
