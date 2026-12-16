@@ -11,6 +11,13 @@ Das Repository ist öffentlich (CEO-Entscheidung vom 10.11.2026,
 [ADR-0013](docs/adr/0013-repository-visibility-public.md)). Keine Secrets, keine
 Verbindungsdaten, keine internen Betriebsdetails. Regeln: [SECURITY.md](SECURITY.md).
 
+## Einstieg
+
+- [GMVGANG Governance](https://github.com/tiktokagentur-art/gmv-governance) – verbindliche Unternehmensregeln und Entscheidungsbefugnisse
+- [GMVGANG Operations](https://github.com/tiktokagentur-art/gmv-operations) – operative Workflows und gemeinsame Arbeitsanweisungen
+- [GMVGANG Standards](https://github.com/tiktokagentur-art/gmv-standards) – technische und organisatorische Standards
+- [GMVGANG Privacy](https://github.com/tiktokagentur-art/gmv-privacy) – Datenschutzprogramm
+
 ## Developer Handbook
 
 [GMVGANG Developer Handbook](docs/developer/README.md): zentraler Einstieg,
@@ -35,7 +42,7 @@ GMV-V3 laufen die Dienste `backend` und Postgres (Railway-Readback am
 | GF-008 | Workload-Authentisierung: API-Key je Identität |
 
 Menschen-Authentisierung (OIDC-IdP mit MFA) ist zurückgestellt und braucht die
-Freigabe der CEO.
+Freigabe der Geschäftsführung.
 
 ## Schichten
 
@@ -45,7 +52,7 @@ Freigabe der CEO.
 | Infrastructure | Railway-Dienste, PostgreSQL direkt auf Railway, Backups, Secrets, Deployments, Monitoring, Wiederherstellung |
 | Control Plane | WorkItems, genau eine Assignment Authority, Worker-Registrierung, AuthN/AuthZ, Claims, Leases, Fencing, Status, Audit-Trail |
 | Worker Runtime | Identitätsgebundene Ausführung, Heartbeats, Abgabe von Ergebnis und Fehler |
-| Software Factory | Änderungen, Tests, CI, Pull Requests, unabhängige Reviews, gesteuerte Releases |
+| Software Factory | Änderungen, Tests, CI, Pull Requests und gesteuerte Releases |
 
 Je Zustandsdomäne gibt es genau eine autoritative Instanz. Die Foundation definiert
 die Verträge. Die Infrastructure implementiert sie und weist sie durch Tests nach.
@@ -71,6 +78,13 @@ Gültig:
 - [ADR-0014](docs/adr/0014-github-moderator-trust-boundary.md) GitHub Moderator V1, Betriebsmodi und Credential-Isolation, entschieden am 10.11.2026
 
 Offene Punkte stehen im [ADR-Index](docs/adr/README.md).
+
+## Aktueller Betriebsrahmen
+
+Die operative Arbeit von GMVGANG ist nicht von Aline oder Codex abhängig.
+Frühere Symphony-/Codex-Pilotbeschreibungen und Agentenzuweisungen sind historische
+Dokumentation, keine aktuelle Betriebsanweisung oder Zuweisungsautorität.
+Verbindliche Unternehmensregeln stehen im [Governance-Repository](https://github.com/tiktokagentur-art/gmv-governance).
 
 **Historischer Symphony-Pilot (nicht aktiv).** Issue [#74](https://github.com/tiktokagentur-art/gmv-foundation/issues/74) zum möglichen Symphony-Orchestrierungsprinzip wurde am 05.12.2026 geschlossen. Der Pilot-/Architekturtext in [docs/SYMPHONY-GITHUB-V1.md](docs/SYMPHONY-GITHUB-V1.md) und PR #66 ist historische Dokumentation, keine aktuelle Betriebsanweisung. Gemäß der späteren verbindlichen No-Ticket-Regel bleibt Symphony pausiert; eine Wiederaufnahme benötigt eine neue ausdrückliche CEO-Autorisierung. Aus diesem historischen Eintrag dürfen weder eine aktive Aline-/Codex-/Symphony-Rolle noch eine Zuweisungs-, Dispatch-, Reviewer- oder Handoff-Berechtigung abgeleitet werden. Maßgeblich sind die aktuellen [AGENTS.md](AGENTS.md), GMV-STD-001 und die jeweils aktuellen CEO-Entscheidungen.
 
