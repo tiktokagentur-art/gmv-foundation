@@ -12,6 +12,10 @@ These instructions apply to contributors and automated tools working in this rep
 
 No Aline, Codex, or Symphony role is presumed or required. No assignment, reviewer identity, approval, handoff, or execution path may be inferred from historical instructions.
 
+## Design authority for GMVGANG-branded interfaces
+
+For GMVGANG-branded internal interfaces, visual prototypes, presentation material, and corporate-facing UI assets maintained here, use the CEO-adopted [GMVGANG Design V2 master](https://github.com/tiktokagentur-art/gmv-design/blob/main/design-v2/FINAL-MASTER-PACKAGE.md) and its subordinate specifications. Compatible V1 rules may fill only topics V2 does not define; V2 wins conflicts. This governs corporate visual presentation only. It does not override accepted technical ADRs, product requirements, accessibility/security controls, or grant website migration, deployment, or publication authorization. Do not infer production acceptance for individual assets from the design-master adoption.
+
 ## Working method
 
 1. Read the actual assignment, scope, non-goals, acceptance criteria, and risk class.
