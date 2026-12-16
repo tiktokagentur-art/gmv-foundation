@@ -67,14 +67,16 @@ For changes to api/openapi.yaml, authentication, identity, lifecycle, or version
 
 For GitHub Actions, secrets, permissions, production APIs, and release paths, verify whether new write privileges, secret access, bypasses, or unverified deployment triggers are introduced. Confirm the current head SHA and actual CI evidence. Do not treat a review comment, self-reported check, or synthetic status as a formal GitHub approval or deployment permission.
 
-## Company-wide authorization — GMV-STD-001
+## Company-wide authorization — GMV-STD-001 and GMV-STD-002
 
-This repository and every agent, model, tool, worker or automation operating here must follow the accepted company-wide [GMV-STD-001 — No Ticket, No Work](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md) and governance rules GOV-010/GOV-011.
+This repository and every agent, model, tool, worker or automation operating here must follow [GMV-STD-001 — No Ticket, No Work](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md), [GMV-STD-002 — Autonomous Backlog & Work Generation](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-002-AUTONOMOUS-BACKLOG-WORK-GENERATION.md), and governance rules GOV-010/GOV-011.
 
-- Before starting work, identify an existing GitHub work item, its explicit CEO authorization or clearly applicable pre-approved mandate, and the exact scope and acceptance criteria.
-- An open, assigned, labelled, generated or automatically created issue is not authorization by itself.
-- Work only within the authorized scope. Do not self-assign, expand scope, add speculative cleanup/refactoring, or create work to remain busy.
-- If no authorized work exists, remain idle and report that fact.
-- Improvement ideas and scan findings may be submitted to the central non-executable [Improvement Backlog](https://github.com/tiktokagentur-art/gmv-operations/tree/main/improvements). A proposal must not trigger implementation, a branch, PR, scheduled run or executable child ticket.
+- A valid, bounded GitHub Work-Issue authorizes its documented scope under GMV-STD-001; no separate CEO approval is required per eligible ticket.
+- Operational and quality Work-Issues may be created within this repository's existing domain remit. Strategic Work-Issues may be created only when directly mapped to an already approved GMVGANG company objective. New strategic objectives remain CEO decisions.
+- Ticket creation and execution eligibility are separate. A generated issue is not dispatchable merely because it exists; verify the required fields, scope, non-goals, acceptance criteria, duplicates, dependencies, WIP, permissions and all applicable domain controls.
+- A Work-Issue does not itself claim a worker, create an assignment/lease, bypass an existing dispatch authority, or override accepted ADRs and repository lifecycle contracts.
+- Work only within the authorized scope. Do not self-assign outside the applicable assignment model, expand scope, add speculative cleanup/refactoring, or create work to remain busy.
+- If no eligible work exists, state IDLE and continue only an already authorized discovery cadence. Missing repository access or broken integrations are BLOCKED with an exact reason.
+- Integrated quality checks belong in execution and CI: acceptance criteria, tests, domain checks and evidence. No mandatory Independent Review, separate reviewer role or artificial approval gate is introduced.
 - Critical incidents permit only minimum proportionate containment within existing permissions, with an incident record added promptly. Explicit CEO direct instructions authorize only their stated scope and must be recorded promptly.
 - Preserve all repository-specific technical, research, privacy, commercial, editorial, design, WIP, security, publication and release controls. This policy does not bypass them.
