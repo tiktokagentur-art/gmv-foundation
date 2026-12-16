@@ -1,3 +1,5 @@
+# Coding and Repository Instructions
+
 ## CEO decision — ticket-based work authorization (effective 2026-12-16)
 
 A valid GitHub Work-Issue is itself authorization to execute the work documented in that issue. No separate CEO approval or authorization comment is required per ticket. This applies to existing and new valid open Work-Issues across all active GMVGANG repositories.
@@ -12,7 +14,6 @@ A valid GitHub Work-Issue is itself authorization to execute the work documented
 
 This CEO decision supersedes any generic per-ticket authorization requirement elsewhere in this file. It does not override explicit constraints in the individual issue or domain-specific controls.
 
-# Coding and Repository Instructions
 
 These instructions apply to contributors and automated tools working in this repository. They do not create permissions, assignments, company policy, or publication authority.
 
