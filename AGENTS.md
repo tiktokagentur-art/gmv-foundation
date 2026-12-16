@@ -4,7 +4,7 @@ These instructions apply to contributors and automated tools working in this rep
 
 ## Authority and source hierarchy
 
-- GMVGANG-wide governance is defined in the gmv-governance repository.
+- GMVGANG-wide governance is defined in [tiktokagentur-art/gmv-governance](https://github.com/tiktokagentur-art/gmv-governance). Load only rules relevant to the assigned task; do not duplicate central governance content here.
 - Accepted ADRs remain authoritative for the technical architecture and contracts they cover. Proposed ADRs are not implementation authorization. See docs/GOVERNANCE.md.
 - CONTRIBUTING.md defines the repository's technical contribution process.
 - SECURITY.md, docs/ARCHITECTURE.md, docs/WORKITEM_LIFECYCLE.md, ADR-0003, and ADR-0004 remain relevant within their technical scope.
