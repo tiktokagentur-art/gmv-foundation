@@ -86,6 +86,8 @@ Frühere Symphony-/Codex-Pilotbeschreibungen und Agentenzuweisungen sind histori
 Dokumentation, keine aktuelle Betriebsanweisung oder Zuweisungsautorität.
 Verbindliche Unternehmensregeln stehen im [Governance-Repository](https://github.com/tiktokagentur-art/gmv-governance).
 
+**Historischer Symphony-Pilot (nicht aktiv).** Issue [#74](https://github.com/tiktokagentur-art/gmv-foundation/issues/74) zum möglichen Symphony-Orchestrierungsprinzip wurde am 05.12.2026 geschlossen. Der Pilot-/Architekturtext in [docs/SYMPHONY-GITHUB-V1.md](docs/SYMPHONY-GITHUB-V1.md) und PR #66 ist historische Dokumentation, keine aktuelle Betriebsanweisung. Gemäß der späteren verbindlichen No-Ticket-Regel bleibt Symphony pausiert; eine Wiederaufnahme benötigt eine neue ausdrückliche CEO-Autorisierung. Aus diesem historischen Eintrag dürfen weder eine aktive Aline-/Codex-/Symphony-Rolle noch eine Zuweisungs-, Dispatch-, Reviewer- oder Handoff-Berechtigung abgeleitet werden. Maßgeblich sind die aktuellen [AGENTS.md](AGENTS.md), GMV-STD-001 und die jeweils aktuellen CEO-Entscheidungen.
+
 ## Struktur
 
 ```text
