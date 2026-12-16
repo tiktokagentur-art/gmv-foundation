@@ -67,14 +67,14 @@ For changes to api/openapi.yaml, authentication, identity, lifecycle, or version
 
 For GitHub Actions, secrets, permissions, production APIs, and release paths, verify whether new write privileges, secret access, bypasses, or unverified deployment triggers are introduced. Confirm the current head SHA and actual CI evidence. Do not treat a review comment, self-reported check, or synthetic status as a formal GitHub approval or deployment permission.
 
-## Company-wide authorization — GMV-STD-001
+## Company-wide authorization — GMV-STD-001 and GMV-STD-002
 
 A valid GitHub Work-Issue is itself authorization to execute the work documented in that issue. No separate CEO approval or authorization comment is required per ticket. This applies to existing and new valid open Work-Issues across all active GMVGANG repositories.
 
 - Confirm that the issue is a concrete work order with an objective, bounded scope, expected result and acceptance criteria; its actual content determines its type.
 - Read the issue's scope, non-goals, dependencies, explicit holds and repository-specific constraints before execution.
 - Resolve routine details autonomously from repository conventions and reliable evidence. Ask Petrus only for a material decision or genuine blocker.
-- Petrus decides whether a proposal is promoted into a concrete Work-Issue; agents must not self-promote proposals. Proposals, ideas, scan findings, duplicates and obsolete records are not work orders. Labels, assignment or automation do not turn a proposal into a work order.
+- Apply GMV-STD-002. Eligible agents/workflows may create concrete operational and quality Work-Issues within existing repository/domain remits, and strategic Work-Issues only when directly supporting an already approved company objective. Ticket creation and execution eligibility are separate. A generated ticket is executable only when it meets the valid Work-Issue contract, the applicable approved-objective or domain-remit linkage, duplicate/dependency/WIP/readiness checks and all existing domain controls. Uncertain or ineligible findings remain non-executable proposals; new strategic objectives remain CEO decisions.
 - Explicit ticket-specific holds, blocked states, dependencies, non-goals, WIP limits, and legal, privacy, security, data-access, commercial and repository-specific controls remain binding.
 - **CEO direct instruction:** A clear direct instruction from Petrus authorizes immediate work within its stated scope even if a GitHub item does not yet exist. Create or update the responsible GitHub record promptly, normally in the same work session, and link the instruction. An analysis/investigation request does not authorize implementation of recommendations.
 - **Recurring mandate/automation:** Verify the specific current GitHub mandate/automation record, purpose, scope, cadence, access, side-effect boundaries and pause/expiry conditions. A schedule or prompt alone is insufficient.
@@ -83,4 +83,4 @@ A valid GitHub Work-Issue is itself authorization to execute the work documented
 - This rule does not grant self-merge, deployment, production-change, external-commitment, spending, or publication authority. Existing CEO and technical release boundaries remain in force.
 - Classify legacy open issues as valid Work-Issue, proposal, duplicate/obsolete, blocked/dependent or completed. Do not execute proposals or tickets with explicit holds.
 
-Follow the accepted [GMV-STD-001](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md) as the canonical detailed standard.
+Follow the accepted [GMV-STD-001](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md) and [GMV-STD-002](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-002-AUTONOMOUS-BACKLOG-WORK-GENERATION.md) as the canonical company-wide standards, together with the relevant GOV-010/GOV-011 rules.
