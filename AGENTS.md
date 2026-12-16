@@ -1,3 +1,17 @@
+## CEO decision — ticket-based work authorization (effective 2026-12-16)
+
+A valid GitHub Work-Issue is itself authorization to execute the work documented in that issue. No separate CEO approval or authorization comment is required per ticket. This applies to existing and new valid open Work-Issues across all active GMVGANG repositories.
+
+- Treat a concrete issue with an objective, bounded scope and expected result as a work order; execute it within that scope.
+- Routine details should be resolved autonomously from repository conventions and reliable evidence. Ask only for a material decision or genuine blocker.
+- Proposals, ideas, scan findings, duplicates and obsolete records are not automatically work orders. Convert a proposal into a concrete Work-Issue before execution.
+- Explicit ticket-specific holds, blocked states, dependencies, non-goals, WIP limits, and legal, privacy, security, data-access, commercial and repository-specific controls remain binding.
+- A ticket authorizes only its documented scope. Separate work with an independent purpose gets a separate issue; that new valid Work-Issue is itself authorized.
+- This rule does not grant self-merge, deployment, production-change, external-commitment, spending, or publication authority. Existing CEO and technical release boundaries remain in force.
+- Classify legacy open issues once: valid Work-Issue, proposal, duplicate/obsolete, blocked/dependent, or completed. Make valid Work-Issues actionable without per-ticket CEO approval; do not blindly execute proposals or tickets with explicit holds.
+
+This CEO decision supersedes any generic per-ticket authorization requirement elsewhere in this file. It does not override explicit constraints in the individual issue or domain-specific controls.
+
 # Coding and Repository Instructions
 
 These instructions apply to contributors and automated tools working in this repository. They do not create permissions, assignments, company policy, or publication authority.
