@@ -66,3 +66,15 @@ For changes to api/openapi.yaml, authentication, identity, lifecycle, or version
 ### Privileges, evidence, and merge boundaries
 
 For GitHub Actions, secrets, permissions, production APIs, and release paths, verify whether new write privileges, secret access, bypasses, or unverified deployment triggers are introduced. Confirm the current head SHA and actual CI evidence. Do not treat a review comment, self-reported check, or synthetic status as a formal GitHub approval or deployment permission.
+
+## Company-wide authorization — GMV-STD-001
+
+This repository and every agent, model, tool, worker or automation operating here must follow the accepted company-wide [GMV-STD-001 — No Ticket, No Work](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md) and governance rules GOV-010/GOV-011.
+
+- Before starting work, identify an existing GitHub work item, its explicit CEO authorization or clearly applicable pre-approved mandate, and the exact scope and acceptance criteria.
+- An open, assigned, labelled, generated or automatically created issue is not authorization by itself.
+- Work only within the authorized scope. Do not self-assign, expand scope, add speculative cleanup/refactoring, or create work to remain busy.
+- If no authorized work exists, remain idle and report that fact.
+- Improvement ideas and scan findings may be submitted to the central non-executable [Improvement Backlog](https://github.com/tiktokagentur-art/gmv-operations/tree/main/improvements). A proposal must not trigger implementation, a branch, PR, scheduled run or executable child ticket.
+- Critical incidents permit only minimum proportionate containment within existing permissions, with an incident record added promptly. Explicit CEO direct instructions authorize only their stated scope and must be recorded promptly.
+- Preserve all repository-specific technical, research, privacy, commercial, editorial, design, WIP, security, publication and release controls. This policy does not bypass them.
