@@ -84,3 +84,7 @@ A valid GitHub Work-Issue is itself authorization to execute the work documented
 - Classify legacy open issues as valid Work-Issue, proposal, duplicate/obsolete, blocked/dependent or completed. Do not execute proposals or tickets with explicit holds.
 
 Follow the accepted [GMV-STD-001](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md) and [GMV-STD-002](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-002-AUTONOMOUS-BACKLOG-WORK-GENERATION.md) as the canonical company-wide standards, together with the relevant GOV-010/GOV-011 rules.
+
+## Cross-repository change baseline
+
+Apply the approved [BIS-001 Branch & Integration Standard](https://github.com/tiktokagentur-art/gmv-standards/blob/main/BRANCH-INTEGRATION-STANDARD-BIS-001.md) and [Repository Type Matrix 001](https://github.com/tiktokagentur-art/gmv-standards/blob/main/REPOSITORY-TYPE-MATRIX-001.md) to tracked-file changes. These common rules supplement, and do not weaken or replace, this repository's stricter CONTRIBUTING.md process, accepted ADRs, configured CI, security rules or actual GitHub protections. The repository's engineering-specific checks remain authoritative.
