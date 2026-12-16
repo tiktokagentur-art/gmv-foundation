@@ -76,6 +76,9 @@ A valid GitHub Work-Issue is itself authorization to execute the work documented
 - Resolve routine details autonomously from repository conventions and reliable evidence. Ask Petrus only for a material decision or genuine blocker.
 - Proposals, ideas, scan findings, duplicates and obsolete records are not work orders. Labels, assignment or automation do not turn a proposal into a work order.
 - Explicit ticket-specific holds, blocked states, dependencies, non-goals, WIP limits, and legal, privacy, security, data-access, commercial and repository-specific controls remain binding.
+- **CEO direct instruction:** A clear direct instruction from Petrus authorizes immediate work within its stated scope even if a GitHub item does not yet exist. Create or update the responsible GitHub record promptly, normally in the same work session, and link the instruction. An analysis/investigation request does not authorize implementation of recommendations.
+- **Recurring mandate/automation:** Verify the specific current GitHub mandate/automation record, purpose, scope, cadence, access, side-effect boundaries and pause/expiry conditions. A schedule or prompt alone is insufficient.
+- **Critical incident:** Only minimum proportionate containment for credible active/imminent material harm is allowed within existing permissions; record the signal, action, rationale, evidence and remaining risk promptly.
 - A ticket authorizes only its documented scope. Separate work with an independent purpose requires a separate valid Work-Issue; that issue authorizes its own scope.
 - This rule does not grant self-merge, deployment, production-change, external-commitment, spending, or publication authority. Existing CEO and technical release boundaries remain in force.
 - Classify legacy open issues as valid Work-Issue, proposal, duplicate/obsolete, blocked/dependent or completed. Do not execute proposals or tickets with explicit holds.
