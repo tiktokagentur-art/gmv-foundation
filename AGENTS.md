@@ -24,7 +24,7 @@ For GMVGANG-branded internal interfaces, visual prototypes, presentation materia
 4. Run the tests that are relevant to the changed code and report the actual results.
 5. Demonstrate completion against the stated acceptance criteria. Do not invent extra acceptance criteria or review gates.
 
-A GitHub Issue is not by itself a worker claim or permission grant. Technical assignment and lifecycle contracts in ADR-0003 remain applicable where implemented. No contributor or tool may create a second assignment authority, status writer, lease, or self-assignment mechanism.
+A valid Work-Issue authorizes its documented scope, but it does not itself create a worker claim, assignment, lease, permission escalation or new assignment authority. Technical assignment and lifecycle contracts in ADR-0003 remain applicable where implemented. No contributor or tool may create a second assignment authority, status writer, lease, or self-assignment mechanism.
 
 ## Resource efficiency
 
@@ -67,14 +67,20 @@ For changes to api/openapi.yaml, authentication, identity, lifecycle, or version
 
 For GitHub Actions, secrets, permissions, production APIs, and release paths, verify whether new write privileges, secret access, bypasses, or unverified deployment triggers are introduced. Confirm the current head SHA and actual CI evidence. Do not treat a review comment, self-reported check, or synthetic status as a formal GitHub approval or deployment permission.
 
-## Company-wide authorization — GMV-STD-001
+## Company-wide authorization — GMV-STD-001 and GMV-STD-002
 
-This repository and every agent, model, tool, worker or automation operating here must follow the accepted company-wide [GMV-STD-001 — No Ticket, No Work](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md) and governance rules GOV-010/GOV-011.
+A valid GitHub Work-Issue is itself authorization to execute the work documented in that issue. No separate CEO approval or authorization comment is required per ticket. This applies to existing and new valid open Work-Issues across all active GMVGANG repositories.
 
-- Before starting work, identify an existing GitHub work item, its explicit CEO authorization or clearly applicable pre-approved mandate, and the exact scope and acceptance criteria.
-- An open, assigned, labelled, generated or automatically created issue is not authorization by itself.
-- Work only within the authorized scope. Do not self-assign, expand scope, add speculative cleanup/refactoring, or create work to remain busy.
-- If no authorized work exists, remain idle and report that fact.
-- Improvement ideas and scan findings may be submitted to the central non-executable [Improvement Backlog](https://github.com/tiktokagentur-art/gmv-operations/tree/main/improvements). A proposal must not trigger implementation, a branch, PR, scheduled run or executable child ticket.
-- Critical incidents permit only minimum proportionate containment within existing permissions, with an incident record added promptly. Explicit CEO direct instructions authorize only their stated scope and must be recorded promptly.
-- Preserve all repository-specific technical, research, privacy, commercial, editorial, design, WIP, security, publication and release controls. This policy does not bypass them.
+- Confirm that the issue is a concrete work order with an objective, bounded scope, expected result and acceptance criteria; its actual content determines its type.
+- Read the issue's scope, non-goals, dependencies, explicit holds and repository-specific constraints before execution.
+- Resolve routine details autonomously from repository conventions and reliable evidence. Ask Petrus only for a material decision or genuine blocker.
+- Apply GMV-STD-002. Eligible agents/workflows may create concrete operational and quality Work-Issues within existing repository/domain remits, and strategic Work-Issues only when directly supporting an already approved company objective. Ticket creation and execution eligibility are separate. A generated ticket is executable only when it meets the valid Work-Issue contract, the applicable approved-objective or domain-remit linkage, duplicate/dependency/WIP/readiness checks and all existing domain controls. Uncertain or ineligible findings remain non-executable proposals; new strategic objectives remain CEO decisions.
+- Explicit ticket-specific holds, blocked states, dependencies, non-goals, WIP limits, and legal, privacy, security, data-access, commercial and repository-specific controls remain binding.
+- **CEO direct instruction:** A clear direct instruction from Petrus authorizes immediate work within its stated scope even if a GitHub item does not yet exist. Create or update the responsible GitHub record promptly, normally in the same work session, and link the instruction. An analysis/investigation request does not authorize implementation of recommendations.
+- **Recurring mandate/automation:** Verify the specific current GitHub mandate/automation record, purpose, scope, cadence, access, side-effect boundaries and pause/expiry conditions. A schedule or prompt alone is insufficient.
+- **Critical incident:** Only minimum proportionate containment for credible active/imminent material harm is allowed within existing permissions; record the signal, action, rationale, evidence and remaining risk promptly.
+- A ticket authorizes only its documented scope. Separate work with an independent purpose requires a separate valid Work-Issue; that issue authorizes its own scope.
+- This rule does not grant self-merge, deployment, production-change, external-commitment, spending, or publication authority. Existing CEO and technical release boundaries remain in force.
+- Classify legacy open issues as valid Work-Issue, proposal, duplicate/obsolete, blocked/dependent or completed. Do not execute proposals or tickets with explicit holds.
+
+Follow the accepted [GMV-STD-001](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-001-NO-TICKET-NO-WORK.md) and [GMV-STD-002](https://github.com/tiktokagentur-art/gmv-standards/blob/main/GMV-STD-002-AUTONOMOUS-BACKLOG-WORK-GENERATION.md) as the canonical company-wide standards, together with the relevant GOV-010/GOV-011 rules.
