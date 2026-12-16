@@ -78,3 +78,7 @@ This repository and every agent, model, tool, worker or automation operating her
 - Improvement ideas and scan findings may be submitted to the central non-executable [Improvement Backlog](https://github.com/tiktokagentur-art/gmv-operations/tree/main/improvements). A proposal must not trigger implementation, a branch, PR, scheduled run or executable child ticket.
 - Critical incidents permit only minimum proportionate containment within existing permissions, with an incident record added promptly. Explicit CEO direct instructions authorize only their stated scope and must be recorded promptly.
 - Preserve all repository-specific technical, research, privacy, commercial, editorial, design, WIP, security, publication and release controls. This policy does not bypass them.
+
+## Cross-repository change baseline
+
+Apply the approved [BIS-001 Branch & Integration Standard](https://github.com/tiktokagentur-art/gmv-standards/blob/main/BRANCH-INTEGRATION-STANDARD-BIS-001.md) and [Repository Type Matrix 001](https://github.com/tiktokagentur-art/gmv-standards/blob/main/REPOSITORY-TYPE-MATRIX-001.md) to tracked-file changes. These common rules supplement, and do not weaken or replace, this repository's stricter CONTRIBUTING.md process, accepted ADRs, configured CI, security rules or actual GitHub protections. The repository's engineering-specific checks remain authoritative.
