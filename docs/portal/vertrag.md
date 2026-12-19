@@ -46,3 +46,7 @@ Fehler verwenden die bestehende Antwort `Error` mit `ErrorBody`. Die Authentisie
 Nach erfolgreicher Authentisierung, Scope- und Eingabeprüfung liefert `POST /interests` für jede Anfrage dasselbe `404 not_found`. Das gilt für alle Bindungsrollen und bei fehlender Bindung sowie für bekannte und unbekannte IDs. Der Pfad legt keine Einträge an und gibt keine gespeicherten Erfolgsantworten oder Idempotenzkonflikte zurück.
 
 Die Menschenrollen `creator`, `seller` und `admin` sind fachliche Datenwerte ohne Berechtigungswirkung. Der Vertrag definiert weder Login- noch IdP-Endpunkte. Freitext und Bezeichnungen bleiben fiktiv. Personen-, Kontakt- und Preisfelder sind ausgeschlossen.
+
+## Aufbewahrung der Idempotenz-Ergebnisse
+
+Für `portal_idempotency_keys` ist noch keine verbindliche Aufbewahrungsfrist beschlossen. Es gibt deshalb keinen Hintergrundjob und keine automatische Löschung. Das manuelle Werkzeug `python -m app.portal_idempotency_cleanup` verlangt bei jedem Aufruf ausdrücklich `--retention-days N`; ohne `--apply` führt es nur einen Read-only-Dry-Run aus. Löschen erfolgt ausschließlich mit zusätzlichem `--apply`. Es werden nur Datensätze mit `created_at` strikt vor dem Stichtag berücksichtigt; Datensätze genau am Stichtag bleiben erhalten. Vor einem produktiven Apply muss die Aufbewahrungsfrist als Betriebsentscheidung festgelegt und veröffentlicht sein.
