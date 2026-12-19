@@ -33,7 +33,7 @@ Jeder erfolgreiche Schreibschritt gibt die ID der angelegten Ressource zurück. 
 
 Der Vertrag verwendet das bestehende Workload-Bearer-Schema `callerCredential`. Jede Portal-Operation dokumentiert genau einen erforderlichen Scope in `x-required-scope`. Lesende Operationen verwenden `portal.read`, schreibende Operationen `portal.write`. `portal.admin` ist für administrative Operationen vorgesehen. Der MVP-Vertrag enthält keine administrative Operation.
 
-Scopes liegen in der Tabelle `portal_workload_scopes` je Workload-Identität (`credentials.identity_id`, [ADR-0008](../adr/0008-auth-standard.md)). Eine Identität ohne Zeile hat keinen Scope und erhält `403`. Weder Migration noch Seeds vergeben einen Scope. Die Vergabe erfolgt außerhalb der Anwendung durch den Betrieb.
+Scopes liegen in der Tabelle `portal_workload_scopes` je Workload-Identität (`credentials.identity_id`, [ADR-0008](../adr/0008-auth-standard.md)). Eine Identität ohne Zeile hat keinen Scope und erhält `403`. Weder Migration noch Seeds vergeben einen Scope. Die Vergabe erfolgt gemäß der CEO-Entscheidung in [ADR-0016](../adr/0016-portal-workload-scope-grant-authority.md), außerhalb der Anwendung.
 
 Für die [lokale Prüfung](testidentitaeten.md) kann die Anwendung eine Workload-Identität serverseitig an einen Händler- oder Creator-Eintrag binden. Die Verzeichnislisten liefern für gebundene Identitäten nur den eigenen Eintrag. Händler sehen Produkte, Kampagnen und Vorgänge zu ihren Produkten. Creator sehen ihre eigenen Interessen und die zugehörigen Vorgänge. Die Pflichtfelder für Region, Datenquelle und Rechtsgrundlage bleiben allgemeine Platzhalter. Die Anfragefelder `name`, `email`, `telefon` und `adresse` sind unzulässig und ergeben `400`.
 

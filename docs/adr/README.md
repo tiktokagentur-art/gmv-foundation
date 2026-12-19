@@ -26,6 +26,7 @@ Prüfung des Vorschlags erlaubt, nimmt den Vorschlag nicht an.
 | [0013](0013-repository-visibility-public.md) | Repository-Sichtbarkeit: public | Accepted |
 | [0014](0014-github-moderator-trust-boundary.md) | GitHub Moderator V1, Betriebsmodi und Credential-Isolation | Accepted |
 | [0015](0015-aline-l1-testmandate.md) | Dauerhaftes L1-Testmandat für Aline | Accepted |
+| [0016](0016-portal-workload-scope-grant-authority.md) | Portal-Workload-Scope-Vergabe | Accepted |
 
 ## Offene Entscheidungen
 
@@ -72,3 +73,6 @@ Das dauerhafte, widerrufbare Aline-L1-Testmandat ist
 [0015](0015-aline-l1-testmandate.md) (Accepted, CEO 20.11.2026).
 Es erlaubt Einzeltests ohne erneute CEO-Freigabe nur nach
 technischer Aktivierungsabnahme des isolierten Testkorridors.
+
+Die Portal-Workload-Scope-Vergabe ist [0016](0016-portal-workload-scope-grant-authority.md)
+(Accepted, CEO Petrus, 14.12.2026; dokumentiert in [#175](https://github.com/tiktokagentur-art/gmv-foundation/issues/175)).
