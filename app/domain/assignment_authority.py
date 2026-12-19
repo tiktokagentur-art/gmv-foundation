@@ -82,9 +82,13 @@ class AssignmentAuthority:
         *,
         lease_duration: timedelta,
         clock: Callable[[], datetime] = _utc_now,
+        wip_limit: int = _WIP_LIMIT,
     ) -> None:
         if lease_duration <= timedelta(0):
             raise ValueError("Lease duration must be positive.")
+        if wip_limit < 1:
+            raise ValueError("WIP limit must be positive.")
+        self._wip_limit = wip_limit
         self._workers: dict[str, WorkerPrincipal] = {}
         for worker in workers:
             if type(worker) is not WorkerPrincipal or type(worker.worker_id) is not str:
@@ -105,6 +109,23 @@ class AssignmentAuthority:
         self._audit_events: list[AuditEvent] = []
         self._lock = Lock()
 
+    @classmethod
+    def from_persisted_state(
+        cls,
+        work_items: Mapping[str, WorkItemState],
+        workers: Iterable[WorkerPrincipal],
+        *,
+        lease_duration: timedelta,
+        clock: Callable[[], datetime],
+        wip_limit: int,
+    ) -> AssignmentAuthority:
+        """Restore trusted state while the caller holds the persistence lock."""
+        authority = cls(
+            {}, workers, lease_duration=lease_duration, clock=clock, wip_limit=wip_limit
+        )
+        authority._work_items.update(work_items)
+        return authority
+
     def snapshot(self) -> AuthoritySnapshot:
         with self._lock:
             return AuthoritySnapshot(
@@ -120,7 +141,7 @@ class AssignmentAuthority:
             if item.status != WorkItemStatus.READY:
                 raise DomainContractError(ErrorCode.INVALID_STATE, "WorkItem ist nicht ready.")
             validate_transition(item.status, WorkItemStatus.CLAIMED, "worker")
-            if self._wip() >= _WIP_LIMIT:
+            if self._wip() >= self._wip_limit:
                 raise DomainContractError(ErrorCode.INVALID_STATE, "WIP-Grenze erreicht.")
             now = self._clock()
             assignment = Assignment(
@@ -138,9 +159,7 @@ class AssignmentAuthority:
             )
             return assignment
 
-    def renew(
-        self, work_item_id: str, worker: WorkerPrincipal, fencing_token: int
-    ) -> Assignment:
+    def renew(self, work_item_id: str, worker: WorkerPrincipal, fencing_token: int) -> Assignment:
         with self._lock:
             item, assignment, now = self._require_active(work_item_id, worker, fencing_token)
             renewed = assignment._replace(expires_at=assignment.expires_at + self._lease_duration)
