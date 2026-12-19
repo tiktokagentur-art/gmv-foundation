@@ -28,6 +28,7 @@ from app.errors import current_request_id, is_v1_path, v1_error_response
 from app.logging_config import configure_logging
 from app.portal import router as portal_router
 from app.request_id import RequestIdMiddleware
+from app.tiktok_shop_oauth.router import router as tiktok_shop_oauth_router
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
     application.add_exception_handler(RequestValidationError, _validation_error)
     application.add_exception_handler(DomainContractError, _domain_error)
     application.include_router(portal_router)
+    application.include_router(tiktok_shop_oauth_router)
 
     @application.get("/health")
     def health() -> dict[str, str]:
